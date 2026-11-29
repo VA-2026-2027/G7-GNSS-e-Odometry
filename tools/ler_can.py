@@ -1,9 +1,9 @@
 """Leitura off-line do CAN bus gravado num bag MCAP, sem ROS (Linux, Windows ou macOS).
 
-    ./ler_can.sh data/<pasta_do_bag>
+    tools/ler_can.sh data/<pasta_do_bag>
 ou, à mão:
     pip install mcap mcap-ros2-support matplotlib
-    python ler_can.py data/<pasta_do_bag>
+    python tools/ler_can.py data/<pasta_do_bag>
 
 Mostra os IDs presentes em /can/raw (taxa e n.º de tramas) e, se CAN_DIRECAO_ID estiver no .env,
 descodifica o ângulo de direção a partir das tramas brutas (serve também para bags gravados antes
@@ -19,7 +19,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from mcap_ros2.reader import read_ros2_messages
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / 'docker'))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'docker'))
 from can_sinal import SinalDirecao  # noqa: E402
 
 TOPICO_RAW = '/can/raw'
@@ -39,7 +39,7 @@ def ler_env(caminho):
 
 def main():
     if len(sys.argv) < 2:
-        sys.exit('uso: python ler_can.py data/<pasta_do_bag>')
+        sys.exit('uso: python tools/ler_can.py data/<pasta_do_bag>')
     bag = Path(sys.argv[1])
     mcap_file = next(bag.glob('*.mcap')) if bag.is_dir() else bag
     pasta = mcap_file.parent

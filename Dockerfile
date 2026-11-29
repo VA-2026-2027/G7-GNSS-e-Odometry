@@ -1,4 +1,4 @@
-# Grupo 07: GNSS/INS NovAtel SPAN-IGM-S1 + CAN bus do carro + perceção/planeamento local (ROS 2 Jazzy)
+# Grupo 07: GNSS/INS NovAtel SPAN-IGM-A1 + CAN bus do carro + perceção/planeamento local (ROS 2 Jazzy)
 # Quando a imagem base dos docentes estiver publicada:
 #   docker compose build --build-arg BASE_IMAGE=<imagem-base-do-repositorio-comum>
 ARG BASE_IMAGE=ros:jazzy-ros-base

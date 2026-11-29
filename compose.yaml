@@ -1,4 +1,4 @@
-# Grupo 07: GNSS/INS (NovAtel SPAN-IGM-S1) + CAN bus -> perceção -> planeador local (A*)
+# Grupo 07: GNSS/INS (NovAtel SPAN-IGM-A1) + CAN bus -> perceção -> planeador local (A*)
 # Ubuntu 24.04 nativo + Docker Engine. A configuração está no ficheiro .env (GRUPO, ROS_DOMAIN_ID,
 # percurso, recetor, CAN, bag a reproduzir).
 #
@@ -30,7 +30,7 @@ x-ros: &ros
 
 services:
   # ----------------------------------------------------------------- fontes de dados
-  driver:                     # recetor NovAtel SPAN-IGM-S1 (GNSS + IMU)
+  driver:                     # recetor NovAtel SPAN-IGM-A1 (GNSS + IMU)
     <<: *ros
     profiles: [sensor]
     command: oem7_driver.sh

@@ -1,6 +1,6 @@
 # Overrides aos parâmetros do driver NovAtel OEM7 (carregados por último no launch file).
 #
-# O SPAN-IGM-S1 tem firmware OEM6:
+# O SPAN-IGM-A1 tem firmware OEM6:
 #  - rejeita alguns logs OEM7 (INSCONFIG, CORRIMUS, INSSTDEV, efemérides Galileo F/I-NAV),
 #    e em modo strict o driver deixava de publicar posição/INS;
 #  - PPPPOS e BESTGNSSPOS trazem stn_id = 4 bytes nulos (sem estação base) e o driver

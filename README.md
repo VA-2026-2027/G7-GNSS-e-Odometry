@@ -1,6 +1,6 @@
 # VA 2026/2027 · Grupo 07 · GNSS + odometria
 
-Localização do carro com GNSS/INS NovAtel SPAN-IGM-S1 e odometria do CAN bus (ângulo de direção do
+Localização do carro com GNSS/INS NovAtel SPAN-IGM-A1 e odometria do CAN bus (ângulo de direção do
 Mitsubishi i-MiEV): aquisição em ROS 2, análise off-line e, na parte 2, o próximo waypoint da rota
 global publicado como objetivo do planeador local (A*).
 
@@ -8,7 +8,7 @@ global publicado como objetivo do planeador local (A*).
 
 | | |
 |---|---|
-| **Sensor** | NovAtel SPAN-IGM-S1 (GNSS + IMU ADIS16488), USB-série 230400 baud; INSPVAS 50 Hz, BESTPOS 10 Hz, RAWIMUSX 200 Hz · CAN bus do carro via USB2CAN (8devices), 500 kbit/s, listen-only |
+| **Sensor** | NovAtel SPAN-IGM-A1 (GNSS + IMU ADIS16488), USB-série 230400 baud; INSPVAS 50 Hz, BESTPOS 10 Hz, RAWIMUSX 200 Hz · CAN bus do carro via USB2CAN (8devices), 500 kbit/s, listen-only |
 | **Posição no carro** | `imu_link`: (-1,30; -0,50; 0,50) m, X baixo / Y trás / Z esquerda · `gps` (antena GPS-702-GG, tejadilho): (-1,00; 0; 1,30) m. `base_link` = centro das 4 rodas, 10 cm acima dos eixos (Bouça Nova, 2018, fig. 3.6) |
 | **Driver ROS 2** | `ros-jazzy-novatel-oem7-driver` (com overrides para firmware OEM6) · `ros-jazzy-ros2-socketcan` |
 | **Saídas** | `/novatel/oem7/*`, `/can/raw`, `/can/steering_angle`, `/g07/objetivo` (parte 2), `/g07/caminho_local`, `/g07/estado` |
@@ -27,25 +27,49 @@ global publicado como objetivo do planeador local (A*).
 
 ## Estrutura
 
-| Ficheiro | Função |
-|---|---|
-| `Dockerfile` | Imagem: ROS 2 Jazzy + driver NovAtel + SocketCAN + MCAP + Foxglove + workspace `src/` |
-| `compose.yaml` / `compose.windows.yaml` | Serviços (Linux / Windows). Profiles: `sensor`, `simulado`, `reproduzir`, `gravar`, `foxglove`, `rviz` |
-| `.env` | Configuração: grupo, ROS_DOMAIN_ID, percurso, recetor, CAN, bag a reproduzir |
-| `docker/` | Scripts que correm dentro do contentor (driver, CAN, gravação, verificação, deteção da porta) |
-| `src/va_planeamento/` | **Comum** (do modelo, sem alterações): grelha local + A* |
-| `src/va_g07/` | **Do grupo**: simulador e nó de perceção do modelo (por agora), parâmetros em `config/params.yaml` |
-| `tools/` | `figura_bag.py` (figuras e GIF a partir de um bag) |
-| `ler_bag.sh` / `ler_bag.py` | Análise off-line sem ROS: resumo, trajetória, atitude, CSV |
-| `ler_can.sh` / `ler_can.py` | CAN off-line sem ROS: IDs gravados e ângulo de direção descodificado de `/can/raw` (CSV + PNG) |
-| `data/` | Bags MCAP (na aquisição real, apontar `DATA_DIR` para o SSD externo) |
+```
+VA_TRABALHO_GNSS_ODOMETRIA/
+├── Dockerfile              receita da imagem (ROS 2 Jazzy + driver NovAtel + SocketCAN + MCAP + Foxglove)
+├── compose.yaml            serviços: driver, can, encoder, tf, processamento (rota, percecao, planeador),
+│                           gravador, foxglove, rviz
+├── compose.windows.yaml    o mesmo, para Windows (Docker Desktop, sem sensores)
+├── ler_bag.py              leitura off-line do MCAP, sem ROS (ler_bag.sh cria o ambiente Python)
+├── .gitattributes          fim de linha LF
+├── .devcontainer/          abrir o projeto no contentor com o VS Code
+├── .env                    configuração: grupo, ROS_DOMAIN_ID, percurso, recetor, CAN, bag a reproduzir
+├── data/                   bags gravados (volume /data)
+├── src/                    pacotes ROS 2 (Python), compilados na construção da imagem
+│   ├── va_g07/             pacote do grupo
+│   │   ├── package.xml
+│   │   ├── setup.py
+│   │   ├── setup.cfg
+│   │   ├── resource/va_g07         ficheiro vazio (registo do pacote no ament)
+│   │   ├── config/params.yaml      parâmetros dos nós
+│   │   ├── rotas/teste1.csv        rota global (lat, lon)
+│   │   ├── test/                   testes (pytest)
+│   │   └── va_g07/
+│   │       ├── __init__.py         ficheiro vazio
+│   │       ├── fake_scan.py        nó "driver" (LiDAR simulado)
+│   │       ├── scan_to_grid.py     nó de processamento (perceção)
+│   │       ├── rota_objetivo.py    nó de processamento (rota GNSS -> objetivo local)
+│   │       ├── rota.py             cálculos da rota, sem ROS
+│   │       └── rota_de_bag.py      cria uma rota a partir de um bag
+│   └── va_planeamento/     pacote comum (grelha local + A*), mesma organização
+├── docker/                 scripts que correm dentro do contentor (driver, CAN, encoder, gravação, verificação)
+├── tools/                  ferramentas off-line (sem ROS)
+│   ├── ler_can.py          CAN off-line: IDs gravados e ângulo de direção de /can/raw (ler_can.sh)
+│   ├── figura_bag.py       figuras e GIF a partir de um bag
+│   ├── estudo_astar.py     estudo dos parâmetros do A*
+│   └── localizacao/        perceção: odometria, EKF, ESKF 2D/3D, comparação com o INSPVA, exportação MCAP
+└── docs/                   imagens do README (img/) e documentação de apoio (documentos/)
+```
 
 ## Como correr
 
 Requisitos: Docker (Ubuntu 24.04 com Docker Engine; Windows com Docker Desktop, sem sensores).
 
 ```bash
-git clone https://github.com/j9126f/va_gnss_odometry.git && cd va_gnss_odometry
+git clone https://github.com/carloslaranjeira/VA_TRABALHO_GNSS_ODOMETRIA.git && cd VA_TRABALHO_GNSS_ODOMETRIA
 docker compose build                                  # uma vez (demora alguns minutos)
 docker compose --profile simulado up                  # sem sensor: LiDAR simulado + perceção + planeador
 BAG=<pasta_em_data> docker compose --profile reproduzir up   # com um bag gravado
@@ -209,7 +233,7 @@ Copiar as linhas `CAN_DIRECAO_*` sugeridas para o `.env`. Depois:
   o `/can/steering_angle` sai já em ângulo das rodas.
 
 Como `/can/raw` é sempre gravado, um bag feito antes de acertar o sinal não se perde: corrigir o `.env` e
-correr `./ler_can.sh data/<pasta_do_bag>`. A velocidade das rodas (odómetro) vem também em `/can/raw`.
+correr `tools/ler_can.sh data/<pasta_do_bag>`. A velocidade das rodas (odómetro) vem também em `/can/raw`.
 
 ## Problemas comuns
 

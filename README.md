@@ -4,8 +4,6 @@ Localização do carro com GNSS/INS NovAtel SPAN-IGM-A1 e odometria do CAN bus (
 Mitsubishi i-MiEV): aquisição em ROS 2, análise off-line e, na parte 2, o próximo waypoint da rota
 global publicado como objetivo do planeador local (A*).
 
-![Demonstração](docs/img/demo.gif)
-
 | | |
 |---|---|
 | **Sensor** | NovAtel SPAN-IGM-A1 (GNSS + IMU ADIS16488), USB-série 230400 baud; INSPVAS 50 Hz, BESTPOS 10 Hz, RAWIMUSX 200 Hz · CAN bus do carro via USB2CAN (8devices), 500 kbit/s, listen-only |
@@ -37,7 +35,11 @@ VA_TRABALHO_GNSS_ODOMETRIA/
 ├── .gitattributes          fim de linha LF
 ├── .devcontainer/          abrir o projeto no contentor com o VS Code
 ├── .env                    configuração: grupo, ROS_DOMAIN_ID, percurso, recetor, CAN, bag a reproduzir
-├── data/                   bags gravados (volume /data)
+├── data/                   bags gravados (volume /data), organizados por ensaio
+│   ├── Dados_teste1_GNSS/                                    1.ª volta exterior, só GNSS/INS
+│   ├── Dados_teste2_TODOS_Sensores/                          ensaio exterior1 com as saídas do G7
+│   ├── Parâmetros_calibração_direção_canbus_scriptpython/    identificação da mensagem CAN da direção
+│   └── Resultados_calibração_direção_canbus_scriptpython/    bag CAN + ângulo descodificado (CSV, PNG)
 ├── src/                    pacotes ROS 2 (Python), compilados na construção da imagem
 │   ├── va_g07/             pacote do grupo
 │   │   ├── package.xml
@@ -59,9 +61,11 @@ VA_TRABALHO_GNSS_ODOMETRIA/
 ├── tools/                  ferramentas off-line (sem ROS)
 │   ├── ler_can.py          CAN off-line: IDs gravados e ângulo de direção de /can/raw (ler_can.sh)
 │   ├── figura_bag.py       figuras e GIF a partir de um bag
-│   ├── estudo_astar.py     estudo dos parâmetros do A*
-│   └── localizacao/        perceção: odometria, EKF, ESKF 2D/3D, comparação com o INSPVA, exportação MCAP
-└── docs/                   imagens do README (img/) e documentação de apoio (documentos/)
+│   ├── renomear_grupo.sh   muda o número do grupo no projeto
+│   └── Scripts_Interpretação/
+│       ├── Interpretação_dados.py   perceção: odometria, EKF, ESKF 3D, comparação com o INSPVA, exportação MCAP
+│       └── Exportar_inspva.py       rota do INSPVA para o painel Map do Foxglove
+└── docs/documentos/        documentação de apoio (aula 10, dissertação)
 ```
 
 ## Como correr
@@ -124,7 +128,7 @@ Testar com o bag (o INS só tem solução a partir de ~90 s; `--start-offset` sa
 
 ```bash
 docker compose up -d tf rota planeador
-docker compose run --rm reprodutor ros2 bag play /data/g00_gnss-ins_20261113_140141_teste1 \
+docker compose run --rm reprodutor ros2 bag play /data/Dados_teste1_GNSS/g00_gnss-ins_20261113_140141_teste1 \
     --start-offset 150 --topics /novatel/oem7/inspva
 docker compose logs -f rota planeador                # outro terminal
 ```
@@ -132,7 +136,7 @@ docker compose logs -f rota planeador                # outro terminal
 ## Planeador local: efeito dos parâmetros (Ex. 5 da aula 10)
 
 Simulador do modelo, objetivo a 25 m em frente, mediana das grelhas com a carrinha a 13-17 m
-(`tools/estudo_astar.py`, que corre o `planear()` do `va_planeamento` sobre as grelhas gravadas).
+(obtida a correr o `planear()` do `va_planeamento` sobre as grelhas gravadas).
 
 | Parâmetro | Valor | Nós expandidos | Tempo (ms) | Desvio (m) | Observação |
 |---|---|---|---|---|---|
@@ -150,20 +154,18 @@ Simulador do modelo, objetivo a 25 m em frente, mediana das grelhas com a carrin
 ## Resultados (Ex. 6 da aula 10)
 
 Bag `g07_gnss-ins-resultados_20261126_112057_exterior1` (39 s): o `/novatel/oem7/inspva` do bag `teste1`
-reproduzido com os serviços `tf`, `rota` e `planeador`, a gravar as saídas do G7. Figuras geradas com
+reproduzido com os serviços `tf`, `rota` e `planeador`, a gravar as saídas do G7 (pasta
+`data/Dados_teste2_TODOS_Sensores/`). As figuras (três instantes, estado do planeador e GIF) geram-se em
+`docs/img/` com
 
 ```bash
-python tools/figura_bag.py data/g07_gnss-ins-resultados_20261126_112057_exterior1 --grupo g07 --gif docs/img/demo.gif
+python tools/figura_bag.py data/Dados_teste2_TODOS_Sensores/g07_gnss-ins-resultados_20261126_112057_exterior1 --grupo g07 --gif docs/img/demo.gif
 ```
-
-![Três instantes](docs/img/g07_gnss-ins-resultados_20261126_112057_exterior1_instantes.png)
 
 Grelha local (toda desconhecida, cinzento), carro (retângulo verde), troço da rota global à frente
 (`/g07/rota_local`, tracejado azul), objetivo a ~25 m ao longo da rota (`/g07/objetivo`, ✖) e caminho do
 A* (`/g07/caminho_local`, verde). Em reta o objetivo fica em y ≈ 0 e o caminho é direito (LIVRE); em curva
 o objetivo sai do eixo e o A* desvia-se lateralmente até 2,4 m.
-
-![Estado do planeador](docs/img/g07_gnss-ins-resultados_20261126_112057_exterior1_estado.png)
 
 O planeador está em DESVIO 98 % do tempo, mas sem obstáculos: o `local_astar` chama DESVIO a qualquer
 caminho com desvio lateral, e o desvio aqui vem só da curvatura da rota (o objetivo não está em frente).
@@ -195,17 +197,16 @@ fig. 3.6 e tab. 3.3: `SETIMUTOANTOFFSET -0.80 -0.30 0.50`, `SETINSOFFSET 0.5 -1.
 
 ## Dados
 
-| Bag | Data | Percurso | Duração | Tópicos |
+| Pasta em `data/` | Conteúdo | Data | Duração | Tópicos |
 |---|---|---|---|---|
-| `g00_gnss-ins_20261113_135159_teste` | 2026-11-13 | interior (sem fix GNSS) | 30 s | `/novatel/oem7/*` |
-| `g00_gnss-ins_20261113_140141_teste1` | 2026-11-13 | exterior, 1.ª volta | 8,7 min | `/novatel/oem7/*` |
-| `g00_can_20261118_161425_exterior1` | 2026-11-18 | exterior | 41,5 s | `/can/raw`, `/can/steering_angle` |
-| `g07_gnss-ins-resultados_20261126_112057_exterior1` | 2026-11-26 | `teste1` reproduzido | 39 s | `/novatel/oem7/inspva`, `/novatel/oem7/fix`, `/g07/*`, `/tf_static` |
-| `g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2` | 2026-11-26 | exterior, com troço de cave (~9-12 min, sem GNSS) | 20,3 min | `/novatel/oem7/*`, `/can/raw`, `/can/steering_angle`, `/encoder/raw`, `/encoder/posicao`, `/g07/*`, `/tf_static` |
+| `Dados_teste1_GNSS/` | bag `g00_gnss-ins_20261113_140141_teste1`: exterior, 1.ª volta | 2026-11-13 | 8,7 min | `/novatel/oem7/*` |
+| `Dados_teste2_TODOS_Sensores/` | bag `g07_gnss-ins-resultados_20261126_112057_exterior1`: `teste1` reproduzido com as saídas do G7 | 2026-11-26 | 39 s | `/novatel/oem7/inspva`, `/novatel/oem7/fix`, `/g07/*`, `/tf_static` |
+| `Parâmetros_calibração_direção_canbus_scriptpython/` | `can_identificacao_20261126_112828` (JSON, TXT): identificação da mensagem CAN do ângulo de direção | 2026-11-26 | | |
+| `Resultados_calibração_direção_canbus_scriptpython/` | bag `g00_can_20261118_161425_exterior1` + ângulo de direção descodificado (`can_direcao.csv`, `can_direcao.png`) | 2026-11-18 | 41,5 s | `/can/raw`, `/can/steering_angle` |
 
 Os bags gravados antes da aula 10 têm o prefixo `g00` (o grupo ainda não estava definido).
-O bag `exterior2` (533 MB) está no GitHub convertido para MCAP com compressão zstd e dividido em
-ficheiros de < 100 MB (limite do GitHub): mesmas 3 518 941 mensagens, lê-se diretamente com `ros2 bag` e Foxglove.
+Para reproduzir um bag com `--profile reproduzir`, indicar no `.env` o caminho dentro de `data/`
+(por exemplo `BAG=Dados_teste1_GNSS/g00_gnss-ins_20261113_140141_teste1`).
 
 ## CAN bus (ângulo de direção)
 

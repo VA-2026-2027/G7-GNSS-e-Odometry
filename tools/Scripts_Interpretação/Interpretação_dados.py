@@ -227,10 +227,10 @@ TOPICO_SAIDA_ESKF3D = '/localizacao/eskf3d'       # ESKF 3D (GNSS/INS completo, 
 if len(sys.argv) > 1:
     bag_path = Path(sys.argv[1])
 else:
-    bag_path = Path(__file__).resolve().parents[2] / "data"
+    bag_path = Path(__file__).resolve().parent.parent / "Dados_recolhidos"
     print(f"Nenhum caminho indicado na linha de comandos. A utilizar o caminho predefinido: {bag_path}")
 if bag_path.is_dir():
-    mcaps = sorted((p for p in bag_path.rglob('*.mcap') if not p.stem.endswith(SUFIXOS_EXPORTADOS)),
+    mcaps = sorted((p for p in bag_path.glob('*.mcap') if not p.stem.endswith(SUFIXOS_EXPORTADOS)),
                    key=lambda p: p.stat().st_mtime)
     if not mcaps:
         sys.exit(f"Não há ficheiros .mcap em {bag_path}")

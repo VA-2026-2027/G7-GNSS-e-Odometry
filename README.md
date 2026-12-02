@@ -14,7 +14,7 @@ O objetivo do trabalho foi:
 Equipa: João Ferreira (113571) e Carlos Laranjeira (113524).
 
 <p align="center">
-  <img src="docs/img/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
+  <img src="docs/img/trajetoria_eskf3d.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
   <br><em>Sessão de 26/11/2026 (20 min, 5,9 km). A laranja: parque subterrâneo, sem GNSS.</em>
 </p>
 
@@ -56,15 +56,15 @@ Mesma sessão e mesma linha de tempo. A laranja: troço sem GNSS (parque subterr
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/img/inspva_animado.gif" width="360"><br><b>INSPVA (NovAtel), a referência</b><br>GNSS + IMU dentro do recetor. No parque fica só com a IMU e afasta-se, depois salta de volta quando o GNSS regressa.</td>
-    <td align="center" width="50%"><img src="docs/img/kalman_can_animado.gif" width="360"><br><b>EKF odómetro + CAN</b><br>Filtro 2D: o odómetro e o ângulo das rodas preveem, o GNSS corrige. Muito perto da referência com GNSS.</td>
+    <td align="center" width="50%"><img src="docs/img/trajetoria_inspva.gif" width="360"><br><b>INSPVA (NovAtel), a referência</b><br>GNSS + IMU dentro do recetor. No parque fica só com a IMU e afasta-se, depois salta de volta quando o GNSS regressa.</td>
+    <td align="center" width="50%"><img src="docs/img/trajetoria_kalman_can.gif" width="360"><br><b>EKF odómetro + CAN</b><br>Filtro 2D: o odómetro e o ângulo das rodas preveem, o GNSS corrige. Muito perto da referência com GNSS.</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/img/kalman_giro_animado.gif" width="360"><br><b>EKF odómetro + giroscópio</b><br>Igual, mas a rotação vem do giroscópio. Quase igual ao anterior.</td>
-    <td align="center"><img src="docs/img/odometro_giro_animado.gif" width="360"><br><b>Odómetro + giroscópio</b><br>Sem GNSS: só soma o que o carro andou e rodou. Mantém a forma do percurso, mas vai rodando e acaba a 119 m.</td>
+    <td align="center"><img src="docs/img/trajetoria_kalman_giro.gif" width="360"><br><b>EKF odómetro + giroscópio</b><br>Igual, mas a rotação vem do giroscópio. Quase igual ao anterior.</td>
+    <td align="center"><img src="docs/img/trajetoria_odometro_giro.gif" width="360"><br><b>Odómetro + giroscópio</b><br>Sem GNSS: só soma o que o carro andou e rodou. Mantém a forma do percurso, mas vai rodando e acaba a 119 m.</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/img/odometro_animado.gif" width="360"><br><b>Odómetro + CAN</b><br>Sem GNSS, com a rotação do ângulo das rodas. Um erro na calibração da direção faz cada curva rodar a mais, e acaba a quase 2 km.</td>
+    <td align="center"><img src="docs/img/trajetoria_odometro.gif" width="360"><br><b>Odómetro + CAN</b><br>Sem GNSS, com a rotação do ângulo das rodas. Um erro na calibração da direção faz cada curva rodar a mais, e acaba a quase 2 km.</td>
     <td></td>
   </tr>
 </table>

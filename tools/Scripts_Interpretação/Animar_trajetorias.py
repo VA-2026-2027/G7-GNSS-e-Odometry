@@ -9,7 +9,7 @@ pelo Exportar_inspva.py (_inspva), descarrega os mosaicos de satélite (Esri Wor
 desenha cada percurso a crescer no tempo. Todos os GIFs usam a mesma linha de tempo (a da gravação). Nas soluções
 que usam GNSS, o troço sem GNSS (σ do ESKF 3D acima de SIGMA_SEM_GNSS: parque subterrâneo) fica a laranja.
 Com REFERENCIA = 'inspva', a trajetória da NovAtel aparece também a branco por trás das outras soluções.
-Saída: docs/img/<solução>_animado.gif
+Saída: docs/img/trajetoria_<solução>.gif
 """
 import io
 import math
@@ -218,7 +218,7 @@ def main():
     for s, titulo, usa_gnss, largura in SOLUCOES:
         if s in dados:
             animar(titulo, usa_gnss, largura, dados[s], ref if s != REFERENCIA else None, t0, t_fim, gaps, fontes,
-                   PASTA_SAIDA / f'{s}_animado.gif')
+                   PASTA_SAIDA / f'trajetoria_{s}.gif')
 
 
 if __name__ == '__main__':

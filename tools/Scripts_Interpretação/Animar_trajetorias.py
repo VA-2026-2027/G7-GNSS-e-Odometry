@@ -7,8 +7,8 @@ Uso:  python Animar_trajetorias.py [pasta]
 Lê os MCAP gerados pelo Interpretação_dados.py (_eskf3d, _kalman_can, _kalman_giro, _odometro, _odometro_giro) e
 pelo Exportar_inspva.py (_inspva), descarrega os mosaicos de satélite (Esri World Imagery, precisa de internet) e
 desenha cada percurso a crescer no tempo. Todos os GIFs usam a mesma linha de tempo (a da gravação). Nas soluções
-que usam GNSS, o troço sem GNSS (σ do ESKF 3D acima de SIGMA_SEM_GNSS: parque subterrâneo) fica a laranja; nas
-outras, a trajetória da NovAtel (INSPVA) aparece a branco por trás, como referência.
+que usam GNSS, o troço sem GNSS (σ do ESKF 3D acima de SIGMA_SEM_GNSS: parque subterrâneo) fica a laranja.
+Com REFERENCIA = 'inspva', a trajetória da NovAtel aparece também a branco por trás das outras soluções.
 Saída: docs/img/<solução>_animado.gif
 """
 import io
@@ -30,7 +30,7 @@ SOLUCOES = [
     ('odometro', 'Odómetro + CAN', False, 360),
     ('odometro_giro', 'Odómetro + giroscópio', False, 360),
 ]
-REFERENCIA = 'inspva'          # desenhada a branco por trás das outras soluções
+REFERENCIA = None              # 'inspva' para desenhar a referência a branco por trás das outras soluções
 ZOOM_MAX = 17                  # zoom máximo dos mosaicos (17 ≈ 0,9 m/píxel em Aveiro)
 MARGEM_M = 60                  # margem à volta do percurso (m)
 ASPETO_MAX = 1.4               # altura/largura máxima do GIF (alarga o mapa se o percurso for muito alto)

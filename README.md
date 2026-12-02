@@ -15,7 +15,7 @@ Equipa: João Ferreira (113571) e Carlos Laranjeira (113524).
 
 <p align="center">
   <img src="docs/img/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
-  <br><em>Sessão de 26/11/2026 (20 min, 5,9 km). A laranja: parque subterrâneo, sem GNSS. A branco: referência da NovAtel (INSPVA).</em>
+  <br><em>Sessão de 26/11/2026 (20 min, 5,9 km). A laranja: parque subterrâneo, sem GNSS.</em>
 </p>
 
 ## O que é o ESKF 3D
@@ -52,7 +52,7 @@ O ESKF 3D foi o escolhido por quatro razões:
 
 ## As outras soluções
 
-Mesma sessão e mesma linha de tempo. A branco, por trás, está a referência INSPVA.
+Mesma sessão e mesma linha de tempo. A laranja: troço sem GNSS (parque subterrâneo).
 
 <table>
   <tr>

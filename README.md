@@ -1,6 +1,17 @@
 # ESKF 3D — localização do Atlascar2 (Grupo 07)
 
-Trajetória do Atlascar2 estimada pelo nosso filtro **ESKF 3D**, que junta o GNSS/INS NovAtel SPAN-IGM-A1, o odómetro de roda e o ângulo das rodas lido no barramento CAN.
+## Introdução
+
+Este trabalho, da unidade curricular de Veículos Autónomos (Universidade de Aveiro, 2026/2027), trata da **localização global e local** do Atlascar2, o carro autónomo do laboratório. A pergunta é simples: **onde está o carro, a cada instante?** É mais difícil do que parece. O GNSS dá a posição global, mas perde o sinal em túneis e parques subterrâneos. Os sensores do próprio carro funcionam sempre, mas acumulam erro.
+
+O objetivo do trabalho foi:
+
+1. **Pôr os sensores a funcionar em conjunto** no carro: o recetor GNSS/INS NovAtel SPAN-IGM-A1, o odómetro de roda e o ângulo da direção lido no barramento CAN, cada um com o seu nó de ROS 2.
+2. **Recolher os dados de um percurso real** num único ficheiro `.mcap`, com troços a céu aberto e um troço sem GNSS (parque subterrâneo).
+3. **Estimar a trajetória do carro** a partir desses dados, de várias formas, e comparar todas com a solução da própria NovAtel.
+4. **Escolher a melhor solução.** Foi o nosso filtro **ESKF 3D**, que junta o GNSS, a IMU, o odómetro e o CAN e continua a seguir a estrada mesmo sem satélites.
+
+Equipa: João Ferreira (113571) e Carlos Laranjeira (113524).
 
 <p align="center">
   <img src="docs/img/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">

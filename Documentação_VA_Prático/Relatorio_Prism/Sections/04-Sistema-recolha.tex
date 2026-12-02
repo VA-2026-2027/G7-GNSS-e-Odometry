@@ -1,0 +1,63 @@
+\section{Sistema de recolha de dados}
+\label{sec:recolha}
+
+A infraestrutura de recolha de dados assenta no ROS~2, que faz de camada de abstração do hardware: cada sensor é lido por um nó dedicado, que publica a informação em tópicos padronizados, e todos os tópicos são gravados num único ficheiro com a marca temporal de cada mensagem. A arquitetura segue a organização do Atlascar2 proposta por Sara Pombinho \cite{Pombinho2022}, disponível no repositório do laboratório \cite{AtlascarRepo}.
+
+\subsection{Arquitetura}
+
+A Fig.~\ref{fig:sistema_recolha} resume o sistema. Os três equipamentos ligam-se ao computador de aquisição por três cabos USB, e em cada um corre um nó de ROS~2:
+
+\begin{itemize}
+    \item \textbf{GNSS + INS:} o recetor \spanmodel{} liga-se por RS-232 (230400 bps) através de um conversor série-USB e envia as soluções de posição, velocidade e atitude, bem como as medições em bruto da IMU.
+    \item \textbf{Odómetro:} o Arduino envia a contagem acumulada do encoder pela porta série (USB).
+    \item \textbf{Barramento CAN:} o adaptador CANalyze, ligado à ficha OBD-II, dá acesso às tramas do veículo, das quais se extrai o ângulo do volante.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{Imagens/sistema_recolha.jpg}
+  \caption{Sistema de recolha de dados: três cabos USB, um nó de ROS~2 por sensor e um único ficheiro \texttt{.mcap}.}
+  \label{fig:sistema_recolha}
+\end{figure}
+
+\subsection{Ambiente de software}
+
+O computador de aquisição corre \textbf{Ubuntu 24.04} com o \textbf{ROS~2 Jazzy}, instalado dentro de um contentor \textbf{Docker}. O contentor é descrito num \texttt{Dockerfile} e num ficheiro \texttt{compose.yaml}, o que permite reproduzir o mesmo ambiente em qualquer computador com um único comando, sem instalar o ROS no sistema. A configuração (porta série, \textit{baudrate}, nome do grupo e do percurso e pasta de gravação) fica num ficheiro \texttt{.env}. O \texttt{compose.yaml} define três serviços:
+\begin{itemize}
+    \item \texttt{driver}: arranca o \textit{driver} da NovAtel;
+    \item \texttt{gravador}: grava os tópicos num ficheiro \texttt{.mcap};
+    \item \texttt{foxglove}: arranca a ponte do Foxglove, para ver os dados em tempo real.
+\end{itemize}
+
+\subsection{Nós de ROS}
+
+\begin{itemize}
+    \item \textbf{Nó do recetor GNSS/INS (software existente):} usa o \textit{driver} oficial da NovAtel para ROS~2, o pacote \texttt{novatel\_oem7\_driver}. Este \textit{driver} foi escrito para os recetores OEM7, enquanto o \spanmodel{} tem um recetor OEM615 com \textit{firmware} OEM6. Por isso, o grupo criou um ficheiro de configuração (\texttt{oem7\_overrides.yaml}) que desativa a inicialização estrita do recetor e pede apenas as mensagens que o \textit{firmware} OEM6 suporta (por exemplo, retira \texttt{INSCONFIG}, \texttt{CORRIMUS} e \texttt{INSSTDEV}, que o OEM6 não tem). Os tópicos usados são publicados em \texttt{/novatel/oem7/*}:
+    \begin{itemize}
+        \item \texttt{inspva} (50 Hz) e \texttt{inspvax} (1 Hz): solução INS/GNSS (posição, velocidade e atitude) e respetivos desvios-padrão;
+        \item \texttt{fix} (50 Hz): posição em \texttt{sensor\_msgs/NavSatFix}, com covariância;
+        \item \texttt{bestpos} e \texttt{bestvel} (10 Hz): melhor posição e velocidade do recetor;
+        \item \texttt{rawimusx} (200 Hz): medições em bruto da IMU (incrementos de velocidade e de ângulo).
+    \end{itemize}
+    Com o \textit{firmware} OEM6 o \textit{driver} não publica \texttt{sensor\_msgs/Imu}, pelo que a IMU é lida das mensagens \texttt{RAWIMUSX} e convertida para unidades físicas no processamento (secção~\ref{sec:percecao}).
+    \item \textbf{Nó do odómetro (desenvolvido pelo grupo):} lê a porta série do Arduino e publica a contagem acumulada do encoder em \texttt{/encoder/posicao} (\texttt{std\_msgs/Int64}, cerca de 80 Hz) e as linhas recebidas, sem tratamento, em \texttt{/encoder/raw} (\texttt{std\_msgs/String}), para diagnóstico.
+    \item \textbf{Nó do barramento CAN (desenvolvido pelo grupo):} descrito na secção seguinte.
+\end{itemize}
+
+\subsection{Script de leitura do barramento CAN}
+
+O grupo desenvolveu em \textbf{Python} um nó de ROS~2 (\texttt{can\_direcao.py}) que lê o barramento CAN através da interface SocketCAN \texttt{can0}, com a biblioteca \texttt{python-can}, à semelhança do que fez Pombinho \cite{Pombinho2022}. O nó:
+\begin{enumerate}
+    \item recebe todas as tramas do barramento e publica-as, sem tratamento, em \texttt{/can/raw} (\texttt{can\_msgs/Frame}, cerca de 1600 tramas por segundo), para que fique tudo gravado;
+    \item filtra a trama \textbf{0x236} e descodifica o ângulo do volante a partir dos bytes B0 e B1 (secção~\ref{sec:sensores});
+    \item converte o ângulo do volante no \textbf{ângulo das rodas da frente}, dividindo-o pela relação de direção, que é um parâmetro de configuração (\texttt{CAN\_RELACAO\_DIRECAO}, no \texttt{.env});
+    \item publica o ângulo das rodas, em radianos e positivo para a esquerda, no tópico \texttt{/can/steering\_angle}, do tipo \texttt{ackermann\_msgs/AckermannDriveStamped}, a 100 Hz.
+\end{enumerate}
+
+A relação de direção não é um valor tabelado com rigor e foi calibrada pelo grupo. Como se verá na secção~\ref{sec:resultados}, há fortes indícios de que esta calibração tem um erro, o que afeta todas as soluções que dependem apenas do ângulo das rodas.
+
+\subsection{Gravação e armazenamento dos dados}
+
+Os dados dos ensaios são gravados com o \texttt{ros2 bag record} no formato \textbf{MCAP} (\texttt{.mcap}), o formato por omissão do ROS~2 Jazzy. Um único ficheiro guarda todos os tópicos de interesse com a marca temporal de cada mensagem, o que permite a análise offline e a repetição do processamento sem voltar ao carro. O nome de cada ficheiro segue o padrão \texttt{<grupo>\_<sensores>\_<data>\_<hora>\_<percurso>}, por exemplo \texttt{g07\_gnss-ins-can-encoder-resultados\_20261126\_154724\_exterior2}. A sessão principal (20,3 min) deu um ficheiro de \textbf{533 MB}, gravado num SSD externo e depois copiado para o computador de análise.
+
+Para verificar rapidamente os dados usa-se o \textbf{Foxglove} \cite{Foxglove}, que abre os ficheiros \texttt{.mcap} diretamente, mostra os tópicos ao longo do tempo e desenha as posições (\texttt{NavSatFix}) sobre um mapa. O processamento propriamente dito é feito por um \textit{script} em Python, descrito na secção~\ref{sec:percecao}.

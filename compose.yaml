@@ -1,4 +1,4 @@
-# Aquisição GNSS/INS (NovAtel SPAN-IGM-S1) - Ubuntu 24.04 nativo + Docker Engine
+# Aquisição GNSS/INS (NovAtel SPAN-IGM-A1) - Ubuntu 24.04 nativo + Docker Engine
 #
 #   docker compose build
 #   docker compose run --rm driver detectar_recetor.py   -> descobre porta e baud rate

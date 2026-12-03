@@ -218,7 +218,7 @@ TOPICO_SAIDA_INS = '/localizacao/inspva'          # rota do INSPVA (filtro de Ka
 if len(sys.argv) > 1:
     bag_path = Path(sys.argv[1])
 else:
-    bag_path = Path(__file__).resolve().parents[2] / 'data' / 'Dados_recolhidos'
+    bag_path = Path(__file__).resolve().parents[2] / 'data' / 'Dados_interpretados_6_soluções'
     print(f"Nenhum caminho indicado na linha de comandos. A utilizar o caminho predefinido: {bag_path}")
 if bag_path.is_dir():
     mcaps = sorted((p for p in bag_path.glob('*.mcap') if not p.stem.endswith(SUFIXOS_EXPORTADOS)),

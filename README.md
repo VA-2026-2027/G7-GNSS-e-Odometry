@@ -55,7 +55,7 @@ Funciona em Windows ou Linux, **sem ROS**, só com Python 3.
 **1. Instalar as bibliotecas** (uma vez):
 
 ```bash
-pip install mcap mcap-ros2-support numpy matplotlib pillow
+pip install mcap mcap-ros2-support numpy matplotlib
 ```
 
 **2. Juntar as partes do bag numa só.** No GitHub, a gravação está dividida em 2 ficheiros de < 100 MB (`data/g07_..._exterior2/`). O script de processamento lê um único ficheiro, por isso junta-se primeiro:
@@ -81,13 +81,7 @@ data/Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap ->  tópico /localizacao/e
 
 **4. Ver no Foxglove:** arrastar o `.mcap` da recolha e o `_eskf3d.mcap` juntos para o [Foxglove](https://app.foxglove.dev). Depois, no painel **Map**, ativar o tópico `/localizacao/eskf3d`. Os tempos são os mesmos nos dois ficheiros, por isso a trajetória fica sincronizada com os sensores.
 
-**5. (Opcional) Gerar o GIF acima:**
-
-```bash
-python Animar_eskf3d.py      # -> outros/media/eskf3d_animado.gif (descarrega a imagem de satélite: precisa de internet)
-```
-
-O `_eskf3d.mcap` desta sessão já está gerado em `data/Dados_recolhidos/`, e pode abrir-se diretamente no Foxglove.
+As trajetórias desta sessão (`_eskf3d.mcap` e as outras soluções) já estão geradas em `data/Dados_recolhidos/` e podem abrir-se diretamente no Foxglove.
 
 ## Em tempo real (no carro)
 
@@ -100,7 +94,7 @@ O nó recebe os mesmos tópicos da tabela acima, à medida que chegam, e publica
 | `/localizacao/eskf3d` | `sensor_msgs/NavSatFix` | O mesmo do `_eskf3d.mcap`: posição do carro + incerteza |
 | `/localizacao/eskf3d/odom` | `nav_msgs/Odometry` | Posição local (origem no 1.º fix), atitude roll/pitch/yaw e velocidade |
 
-**No carro** (Linux, ver [outros/docs/aula10.md](outros/docs/aula10.md)):
+**No carro** (Linux; instalação do Docker e do Ubuntu nos guias de `outros/Documentação_VA_Prático/Documentação_Técnica/`):
 
 ```bash
 docker compose build                                                  # depois de cada alteração em src/
@@ -121,33 +115,28 @@ cd outros/Código
 python Comparar_eskf3d.py ../../data/Dados_recolhidos/<volta>_0_eskf3d.mcap ../../data/<volta>/<volta>_0.mcap
 ```
 
----
-
-Aquisição de dados no carro (Docker, driver NovAtel, CAN, encoder) e exercícios da aula 10: ver [outros/docs/aula10.md](outros/docs/aula10.md).
-
 ## Organização do repositório
 
 Segue a estrutura do projeto-modelo da cadeira; o que não faz parte dela está em `outros/`.
 
 ```
-VA_TPratico/
+VA_TRABALHO_GNSS_ODOMETRIA/
 ├── Dockerfile               receita da imagem (ROS 2 Jazzy + driver NovAtel + CAN + Foxglove)
-├── compose.yaml             serviços: driver, can, encoder, localizacao (ESKF 3D), gravador, foxglove, rviz, …
+├── compose.yaml             serviços: driver, can, encoder, tf, localizacao (ESKF 3D), rota, planeador, gravador, foxglove, rviz, …
 ├── compose.windows.yaml     o mesmo, para Windows (Docker Desktop)
 ├── ler_bag.py               leitura off-line do MCAP, sem ROS
 ├── .gitattributes           fim de linha LF
 ├── .devcontainer/           abrir o projeto no contentor com o VS Code
-├── data/                    bags gravados (volume /data); data/Dados_recolhidos/: bag inteiro + trajetórias exportadas
+├── data/                    bags gravados (volume /data), um por pasta
+│   └── Dados_recolhidos/    bag inteiro (Juntar_mcap.py) + trajetórias exportadas (_eskf3d.mcap, …)
 ├── src/
 │   └── va_g07/              pacote ROS 2 do grupo: ESKF 3D (eskf3d.py, eskf3d_no.py), rota, grelha local + A*, perceção do modelo
 └── outros/
-    ├── Código/              processamento offline (Interpretação_dados.py, Comparar_eskf3d.py, …)
+    ├── Código/              processamento offline (Interpretação_dados.py, Juntar_mcap.py, Exportar_inspva.py, Comparar_eskf3d.py, …)
     ├── docker/              scripts que correm dentro do contentor (copiados pelo Dockerfile)
-    ├── docs/                aula10.md (aquisição no carro e exercícios)
-    ├── Documentação_VA_Prático/, documentos/, *.pdf   relatório, guias, datasheets, teses
+    ├── Documentação_VA_Prático/   plano do projeto, guias (Docker, Ubuntu) e teses
     ├── Gifs_Read.me/        GIF do README
-    ├── tools/               figura_bag.py, estudo_astar.py, renomear_grupo.sh
     └── ler_bag.sh, ler_can.py, ler_can.sh
 ```
 
-Na raiz ficam também `.env` (configuração lida pelo compose), `.gitignore`, `.dockerignore`, `.github/` (CI) e este README: precisam de estar na raiz para funcionar.
+Na raiz ficam também `.env` (configuração lida pelo compose), `.gitignore`, `.dockerignore` e este README: precisam de estar na raiz para funcionar.

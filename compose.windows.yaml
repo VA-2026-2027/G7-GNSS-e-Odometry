@@ -43,6 +43,13 @@ services:
       ros2 bag play /data/${BAG:-indicar_BAG} --loop
       --topics ${TOPICOS:-/scan /tf /tf_static}
 
+  localizacao:                # ESKF 3D em tempo real (ver compose.yaml); no Windows só com --profile reproduzir
+    <<: *ros
+    profiles: [reproduzir]
+    command: >
+      ros2 run va_g07 eskf3d_no --ros-args
+      --params-file /ws/install/va_g07/share/va_g07/config/params.yaml
+
   percecao:
     <<: *ros
     command: >

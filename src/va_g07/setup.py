@@ -26,6 +26,7 @@ setup(
             'scan_to_grid = va_g07.scan_to_grid:main',
             'rota_objetivo = va_g07.rota_objetivo:main',
             'rota_de_bag = va_g07.rota_de_bag:main',
+            'eskf3d_no = va_g07.eskf3d_no:main',
         ],
     },
 )

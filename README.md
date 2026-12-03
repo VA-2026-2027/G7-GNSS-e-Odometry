@@ -1,20 +1,9 @@
 # ESKF 3D — localização do Atlascar2 (Grupo 07)
 
-## Introdução
-
-Este trabalho, da unidade curricular de Veículos Autónomos (Universidade de Aveiro, 2026/2027), trata da **localização global e local** do Atlascar2, o carro autónomo do laboratório. A pergunta é simples: **onde está o carro, a cada instante?** É mais difícil do que parece. O GNSS dá a posição global, mas perde o sinal em túneis e parques subterrâneos. Os sensores do próprio carro funcionam sempre, mas acumulam erro.
-
-O objetivo do trabalho foi:
-
-1. **Pôr os sensores a funcionar em conjunto** no carro: o recetor GNSS/INS NovAtel SPAN-IGM-A1, o odómetro de roda e o ângulo da direção lido no barramento CAN, cada um com o seu nó de ROS 2.
-2. **Recolher os dados de um percurso real** num único ficheiro `.mcap`, com troços a céu aberto e um troço sem GNSS (parque subterrâneo).
-3. **Estimar a trajetória do carro** a partir desses dados, de várias formas, e comparar todas com a solução da própria NovAtel.
-4. **Escolher a melhor solução.** Foi o nosso filtro **ESKF 3D**, que junta o GNSS, a IMU, o odómetro e o CAN e continua a seguir a estrada mesmo sem satélites.
-
-Equipa: João Ferreira (113571) e Carlos Laranjeira (113524).
+Trajetória do Atlascar2 estimada pelo nosso filtro **ESKF 3D**, que junta o GNSS/INS NovAtel SPAN-IGM-A1, o odómetro de roda e o ângulo das rodas lido no barramento CAN.
 
 <p align="center">
-  <img src="docs/img/trajetoria_eskf3d.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
+  <img src="media/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
   <br><em>Sessão de 26/11/2026 (20 min, 5,9 km). A laranja: parque subterrâneo, sem GNSS.</em>
 </p>
 
@@ -31,43 +20,12 @@ O ESKF (*Error-State Kalman Filter*) é um filtro de Kalman que segue a posiçã
 
 Pelo caminho, o filtro também calibra os sensores: estima os erros da IMU e descobre que o odómetro mede ~11 % a mais.
 
-## Porque escolhemos o ESKF 3D
+A vantagem aparece quando o GNSS falha. No parque subterrâneo (≈2 min sem satélites), a solução da própria NovAtel só tem a IMU e afasta-se centenas de metros. O ESKF 3D continua a seguir a estrada graças ao odómetro.
 
-Calculámos a trajetória de 5 formas diferentes e comparámos todas com a solução da própria NovAtel (INSPVA), que é a melhor referência disponível:
-
-| Solução | Sensores | Desvio mediano à NovAtel | Distância à NovAtel no ponto final |
-|---|---|---|---|
-| **ESKF 3D** | IMU + GNSS + odómetro + CAN | **0,19 m** | **0,01 m** |
-| EKF odómetro + giroscópio | odómetro + giroscópio + GNSS | 0,27 m | 0,10 m |
-| EKF odómetro + CAN | odómetro + CAN + GNSS | 0,28 m | 0,10 m |
-| Odómetro + giroscópio | só sensores do carro | 73 m | 119 m |
-| Odómetro + CAN | só sensores do carro | 1335 m | 1994 m |
-
-O ESKF 3D foi o escolhido por quatro razões:
-
-1. **Tem os erros mais baixos.** Fica, em mediana, a 19 cm da NovAtel e termina a 1 cm dela.
-2. **Aguenta-se melhor do que a NovAtel sem GNSS.** No parque subterrâneo (≈2 min sem satélites), a NovAtel só tem a IMU, e os pequenos erros desta, acumulados, fazem a posição fugir centenas de metros: a incerteza dela chegou a 265 m. O ESKF 3D continua a ser corrigido pelo odómetro e pelo CAN, por isso segue a estrada e, quando o GNSS volta, está a poucos metros do sítio certo.
-3. **Tem um modelo mais completo do que o EKF.** O EKF é 2D: não sabe se o carro está a subir ou a descer, nem usa a velocidade do GNSS. O ESKF 3D estima a orientação em 3D, desconta a gravidade nas rampas e usa a IMU para prever o movimento, o que o torna mais preciso (as correções do GNSS são em média de 18 cm, contra 43 cm no EKF).
-4. **Calibra os sensores enquanto anda.** Estima os erros da IMU e a escala do odómetro, e é isso que o deixa continuar certo quando o GNSS falha.
-
-## As outras soluções
-
-Mesma sessão e mesma linha de tempo. A laranja: troço sem GNSS (parque subterrâneo).
-
-<table>
-  <tr>
-    <td align="center" width="50%"><img src="docs/img/trajetoria_inspva.gif" width="360"><br><b>INSPVA (NovAtel), a referência</b><br>GNSS + IMU dentro do recetor. No parque fica só com a IMU e afasta-se, depois salta de volta quando o GNSS regressa.</td>
-    <td align="center" width="50%"><img src="docs/img/trajetoria_kalman_can.gif" width="360"><br><b>EKF odómetro + CAN</b><br>Filtro 2D: o odómetro e o ângulo das rodas preveem, o GNSS corrige. Muito perto da referência com GNSS.</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/img/trajetoria_kalman_giro.gif" width="360"><br><b>EKF odómetro + giroscópio</b><br>Igual, mas a rotação vem do giroscópio. Quase igual ao anterior.</td>
-    <td align="center"><img src="docs/img/trajetoria_odometro_giro.gif" width="360"><br><b>Odómetro + giroscópio</b><br>Sem GNSS: só soma o que o carro andou e rodou. Mantém a forma do percurso, mas vai rodando e acaba a 119 m.</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/img/trajetoria_odometro.gif" width="360"><br><b>Odómetro + CAN</b><br>Sem GNSS, com a rotação do ângulo das rodas. Um erro na calibração da direção faz cada curva rodar a mais, e acaba a quase 2 km.</td>
-    <td></td>
-  </tr>
-</table>
+| | ESKF 3D |
+|---|---|
+| Desvio mediano à solução da NovAtel (INSPVA) | **0,19 m** |
+| Distância à NovAtel no ponto final | **0,01 m** |
 
 ## Tópicos extraídos do ficheiro MCAP
 
@@ -92,38 +50,87 @@ E escreve num `.mcap` novo:
 
 ## Passo a passo: do MCAP da recolha ao MCAP do ESKF 3D
 
-Funciona em Windows ou Linux, **sem ROS**, só com Python 3. Os comandos correm na raiz do repositório.
+Funciona em Windows ou Linux, **sem ROS**, só com Python 3.
 
 **1. Instalar as bibliotecas** (uma vez):
 
 ```bash
-pip install mcap mcap-ros2-support numpy matplotlib
+pip install mcap mcap-ros2-support numpy matplotlib pillow
 ```
 
-**2. Pôr o `.mcap` da recolha em `data/`.** O ficheiro da sessão (`g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap`, 533 MB) não está no GitHub, porque passa do limite de 100 MB. Copia-o do SSD da recolha para uma pasta em `data/`, por exemplo `data/Dados_teste3_exterior2/`.
-
-Se em vez do ficheiro inteiro tiveres o bag dividido em partes (`…_zstd_0.mcap`, `…_zstd_1.mcap`), junta-as primeiro:
+**2. Juntar as partes do bag numa só.** No GitHub, a gravação está dividida em 2 ficheiros de < 100 MB (`data/g07_..._exterior2/`). O script de processamento lê um único ficheiro, por isso junta-se primeiro:
 
 ```bash
-python tools/Scripts_Interpretação/Juntar_mcap.py <pasta_com_as_partes>
+cd Código
+python Juntar_mcap.py ../data/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2
 ```
+
+Cria `Dados_recolhidos/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap`. Se já tens o `.mcap` gravado no carro, inteiro, basta copiá-lo para `Dados_recolhidos/` e saltar este passo.
 
 **3. Correr o processamento:**
 
 ```bash
-python tools/Scripts_Interpretação/Interpretação_dados.py data/Dados_teste3_exterior2/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap
+python Interpretação_dados.py ../Dados_recolhidos/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap
 ```
 
 O script lista os tópicos do ficheiro, calcula o ESKF 3D (e as outras soluções, para comparar), mostra os erros na consola e abre os gráficos. Demora poucos minutos. Ao lado do ficheiro lido fica:
 
 ```
-data/Dados_teste3_exterior2/g07_..._exterior2_0_eskf3d.mcap      ->  tópico /localizacao/eskf3d
+Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap      ->  tópico /localizacao/eskf3d
 ```
 
 **4. Ver no Foxglove:** arrastar o `.mcap` da recolha e o `_eskf3d.mcap` juntos para o [Foxglove](https://app.foxglove.dev). Depois, no painel **Map**, ativar o tópico `/localizacao/eskf3d`. Os tempos são os mesmos nos dois ficheiros, por isso a trajetória fica sincronizada com os sensores.
 
-O `_eskf3d.mcap` desta sessão já está gerado em [`data/Resultados_ESKF3D/`](data/Resultados_ESKF3D), e pode abrir-se diretamente no Foxglove.
+**5. (Opcional) Gerar o GIF acima:**
+
+```bash
+python Animar_eskf3d.py      # -> media/eskf3d_animado.gif (descarrega a imagem de satélite: precisa de internet)
+```
+
+O `_eskf3d.mcap` desta sessão já está gerado em `Dados_recolhidos/`, e pode abrir-se diretamente no Foxglove.
+
+## Em tempo real (no carro)
+
+O mesmo ESKF 3D também corre **enquanto se conduz**, como nó ROS 2 (`eskf3d_no`) no Docker. O filtro está num só ficheiro, [`src/va_g07/va_g07/eskf3d.py`](src/va_g07/va_g07/eskf3d.py), usado pelo `Interpretação_dados.py` e pelo nó, por isso os dois modos dão o mesmo resultado. Os parâmetros do filtro (`E3D_*`) afinam-se aí; os do carro (encoder, distância entre eixos, …) estão no `Interpretação_dados.py` e, para o nó, em [`src/va_g07/config/params.yaml`](src/va_g07/config/params.yaml).
+
+O nó recebe os mesmos tópicos da tabela acima, à medida que chegam, e publica:
+
+| Tópico | Tipo | Conteúdo |
+|---|---|---|
+| `/localizacao/eskf3d` | `sensor_msgs/NavSatFix` | O mesmo do `_eskf3d.mcap`: posição do carro + incerteza |
+| `/localizacao/eskf3d/odom` | `nav_msgs/Odometry` | Posição local (origem no 1.º fix), atitude roll/pitch/yaw e velocidade |
+
+**No carro** (Linux, ver [docs/aula10.md](docs/aula10.md)):
+
+```bash
+docker compose build                                                  # depois de cada alteração em src/
+docker compose --profile sensor --profile gravar --profile foxglove up
+docker compose logs -f localizacao                                    # (outro terminal) estado do filtro
+```
+
+- **Foxglove:** *Open connection* → *Foxglove WebSocket* → `ws://localhost:8765` (de outro computador na mesma rede: `ws://<IP do portátil>:8765`). No painel **Map**, ativar `/localizacao/eskf3d`. O mapa de fundo precisa de internet (hotspot do telemóvel).
+- O filtro só arranca quando o INS da NovAtel alinha (rumo com σ < 2°), o que pode exigir andar um pouco. Até lá, o log do serviço `localizacao` diz do que está à espera.
+- O bag gravado já inclui `/localizacao/*`. Depois da volta, basta abri-lo no Foxglove. O processamento offline (passos 1 a 4) continua a funcionar igual com esse bag.
+
+**Testar em casa, sem ir ao carro:**
+
+1. **Sem Docker** (Windows ou Linux): o mesmo código do nó, alimentado mensagem a mensagem a partir do MCAP gravado:
+   ```bash
+   cd Código
+   python Simular_tempo_real.py ../Dados_recolhidos/g07_..._exterior2_0.mcap       # -> ..._eskf3d_tempo_real.mcap
+   python Comparar_eskf3d.py ../Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap ../Dados_recolhidos/g07_..._exterior2_0_eskf3d_tempo_real.mcap
+   ```
+2. **Com Docker, a reproduzir o bag** (como se fosse no carro): no `.env`, `BAG=g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2`, e depois `docker compose --profile reproduzir --profile foxglove up`. O reprodutor está em `--loop`: a cada volta do bag o filtro recomeça.
+
+Na volta de 26/11, simulada com o passo 1:
+
+| | Tempo real |
+|---|---|
+| Velocidade do Python | **14×** mais rápido que o tempo real (~7 % de um núcleo) |
+| Atraso de cada estimativa | **~0,1 s** (espera pelas mensagens atrasadas, para as processar por ordem) |
+| Arranque | 40 s após o início da gravação (quando o INS alinhou); o offline começa no 1.º fix |
+| Diferença para o ESKF 3D offline | mediana **1,4 mm**; máx. 9 cm a partir do 1.º minuto (antes, até 2,6 m enquanto converge) |
 
 ---
 
-Projeto completo (aquisição no carro com Docker, nós ROS 2, estrutura do repositório e exercícios da aula 10): ver [docs/projeto.md](docs/projeto.md).
+Aquisição de dados no carro (Docker, driver NovAtel, CAN, encoder) e exercícios da aula 10: ver [docs/aula10.md](docs/aula10.md).

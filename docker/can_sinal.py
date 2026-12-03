@@ -1,6 +1,6 @@
 """Descodificação de um sinal numa trama CAN, com a mesma convenção dos ficheiros DBC (cantools).
 
-Usado pelo nó can_direcao.py (no carro) e pelo tools/ler_can.py (off-line, a partir do /can/raw do bag).
+Usado pelo nó can_direcao.py (no carro) e pelo ler_can.py (off-line, a partir do /can/raw do bag).
 Configuração por variáveis de ambiente (ficheiro .env), prefixo CAN_DIRECAO_:
   ID          identificador da mensagem (hex, ex.: 0x25 ou 25)       EXT    1 = ID de 29 bits
   BIT         bit de início, como no DBC                             BITS   n.º de bits

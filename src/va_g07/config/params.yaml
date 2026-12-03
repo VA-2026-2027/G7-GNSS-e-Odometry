@@ -28,6 +28,23 @@
     corredor_y_max: 0.0        # iguais = desligado
     limiar_desvio: 0.3
 
+/**/eskf3d:
+  ros__parameters:
+    # ESKF 3D em tempo real (va_g07/eskf3d_no.py). Os parâmetros do filtro (E3D_*) estão em va_g07/eskf3d.py,
+    # partilhados com o Interpretação_dados.py. Estes são a adaptação ao carro: os mesmos valores do
+    # Interpretação_dados.py (se mudares lá, muda aqui).
+    atraso: 0.1                    # s de espera pelas mensagens atrasadas antes de as processar por ordem
+    topico_saida: /localizacao/eskf3d
+    topico_odom: /localizacao/eskf3d/odom   # '' = não publica
+    wheel_base: 2.7                # WHEEL_BASE (m)
+    pos_imu: [-1.3, -0.5, 0.5]     # POS_IMU (m); o /tf_static substitui-o, se existir
+    enc_m_por_contagem: 0.000486   # ENC_M_POR_CONTAGEM
+    enc_vel_max: 30.0              # ENC_VEL_MAX (m/s)
+    y_encoder: 0.72                # Y_ENCODER (m)
+    relacao_direcao: 1.0           # RELACAO_DIRECAO (1: /can/steering_angle já é o ângulo das rodas)
+    sigma_max_fix: 5.0             # SIGMA_MAX_FIX (m)
+    sigma_rumo_ins_max_graus: 2.0  # SIGMA_RUMO_INS_MAX: o filtro só arranca com o rumo do INS assim
+
 /**/rota_objetivo:
   ros__parameters:
     # ficheiro_rota: por omissão share/va_g07/rotas/teste1.csv (CSV lat,lon; criar com rota_de_bag)

@@ -1,0 +1,40 @@
+\section{Repositório GitHub}
+\label{sec:repo}
+
+O código e a documentação do projeto estão disponíveis no repositório do grupo: \repourl
+
+O repositório contém o ficheiro \texttt{README.md}, com as instruções de instalação e de utilização, e está organizado da seguinte forma:
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|p{4.6cm}|p{9.4cm}|}
+\hline
+\rowcolor{headergray}
+\textbf{Ficheiro / pasta} & \textbf{Conteúdo} \\
+\hline
+\texttt{Dockerfile} & Imagem com o ROS~2 Jazzy, o \textit{driver} da NovAtel, o suporte a MCAP e a ponte do Foxglove \\
+\hline
+\texttt{compose.yaml} & Serviços \texttt{driver}, \texttt{gravador} e \texttt{foxglove} \\
+\hline
+\texttt{.env} & Configuração: grupo, percurso, porta série, \textit{baudrate} e pasta de gravação \\
+\hline
+\texttt{docker/} & \textit{Scripts} que correm dentro do contentor: arranque do \textit{driver}, \texttt{oem7\_overrides.yaml} (adaptação ao \textit{firmware} OEM6), gravação, verificação dos tópicos e deteção da porta do recetor \\
+\hline
+\texttt{src/} & Pacotes ROS~2 do grupo, compilados na construção da imagem \\
+\hline
+\texttt{data/} & Pasta por omissão dos ficheiros gravados \\
+\hline
+\texttt{ler\_bag.sh}, \texttt{ler\_bag.py} & Análise rápida de um ficheiro gravado sem ROS: resumo, trajetória, atitude e exportação para CSV \\
+\hline
+\texttt{Código/} & \textit{Script} de perceção em Python (secção~\ref{sec:percecao}): conversão de referenciais, odometria, EKF, ESKF 3D, comparação com o INSPVA e exportação das trajetórias para MCAP, para visualização no Foxglove \\
+\hline
+\texttt{documentos/} & Documentação de apoio sobre a instalação dos sensores no Atlascar2 \\
+\hline
+\end{tabular}
+\caption{Organização do repositório.}
+\label{tab:repo}
+\end{table}
+
+Com este repositório, a aquisição pode ser repetida em qualquer computador com Docker: \texttt{docker compose build} constrói a imagem uma vez, \texttt{docker compose up driver} arranca o \textit{driver} e \texttt{docker compose --profile gravar up} arranca o \textit{driver} e a gravação. O repositório é acessível aos docentes.

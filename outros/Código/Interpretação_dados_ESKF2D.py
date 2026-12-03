@@ -204,7 +204,7 @@ COMPARAR_COM_NOVATEL = True
 # Abre-os juntamente com o MCAP original (arrastar os ficheiros juntos): os tempos são os mesmos.
 EXPORTAR_MCAP = True
 SUFIXOS_EXPORTADOS = ('_odometro', '_odometro_giro', '_kalman', '_kalman_can', '_kalman_giro', '_eskf', '_eskf_can',
-                      '_eskf_giro', '_eskf3d', '_inspva', '_eskf3d_tempo_real')   # ficheiros gerados: nunca lidos como entrada
+                      '_eskf_giro', '_eskf3d', '_inspva')   # ficheiros gerados: nunca lidos como entrada
 TOPICO_SAIDA_ODO = '/localizacao/odometro_can'
 TOPICO_SAIDA_EKF = '/localizacao/kalman'
 TOPICO_SAIDA_EKF_CAN = '/localizacao/kalman_can'    # EKF com rotação pelo ângulo do volante (CAN)

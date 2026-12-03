@@ -3,7 +3,7 @@
 Trajetória do Atlascar2 estimada pelo nosso filtro **ESKF 3D**, que junta o GNSS/INS NovAtel SPAN-IGM-A1, o odómetro de roda e o ângulo das rodas lido no barramento CAN.
 
 <p align="center">
-  <img src="outros/media/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
+  <img src="outros/Gifs_Read.me/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
   <br><em>Sessão de 26/11/2026 (20 min, 5,9 km). A laranja: parque subterrâneo, sem GNSS.</em>
 </p>
 
@@ -112,24 +112,14 @@ docker compose logs -f localizacao                                    # (outro t
 - O filtro só arranca quando o INS da NovAtel alinha (rumo com σ < 2°), o que pode exigir andar um pouco. Até lá, o log do serviço `localizacao` diz do que está à espera.
 - O bag gravado já inclui `/localizacao/*`. Depois da volta, basta abri-lo no Foxglove. O processamento offline (passos 1 a 4) continua a funcionar igual com esse bag.
 
-**Testar em casa, sem ir ao carro:**
+**Ver o funcionamento sem os sensores** (por exemplo, para preparar o Foxglove antes de ir ao carro): no `.env`, `BAG=g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2`, e depois `docker compose --profile reproduzir --profile foxglove up`. O reprodutor está em `--loop`: a cada volta do bag o filtro recomeça. Isto não valida o tempo real: a validação faz-se no carro, com os sensores ligados.
 
-1. **Sem Docker** (Windows ou Linux): o mesmo código do nó, alimentado mensagem a mensagem a partir do MCAP gravado:
-   ```bash
-   cd outros/Código
-   python Simular_tempo_real.py ../../data/Dados_recolhidos/g07_..._exterior2_0.mcap       # -> ..._eskf3d_tempo_real.mcap
-   python Comparar_eskf3d.py ../../data/Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap ../../data/Dados_recolhidos/g07_..._exterior2_0_eskf3d_tempo_real.mcap
-   ```
-2. **Com Docker, a reproduzir o bag** (como se fosse no carro): no `.env`, `BAG=g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2`, e depois `docker compose --profile reproduzir --profile foxglove up`. O reprodutor está em `--loop`: a cada volta do bag o filtro recomeça.
+**Validação no carro:** durante a volta, o log do serviço `localizacao` mostra quando o filtro arranca e quantas mensagens chegaram atrasadas. Depois da volta, corre-se o processamento offline (passos 1 a 3) sobre o bag gravado e compara-se a trajetória calculada no carro com a offline:
 
-Na volta de 26/11, simulada com o passo 1:
-
-| | Tempo real |
-|---|---|
-| Velocidade do Python | **14×** mais rápido que o tempo real (~7 % de um núcleo) |
-| Atraso de cada estimativa | **~0,1 s** (espera pelas mensagens atrasadas, para as processar por ordem) |
-| Arranque | 40 s após o início da gravação (quando o INS alinhou); o offline começa no 1.º fix |
-| Diferença para o ESKF 3D offline | mediana **1,4 mm**; máx. 9 cm a partir do 1.º minuto (antes, até 2,6 m enquanto converge) |
+```bash
+cd outros/Código
+python Comparar_eskf3d.py ../../data/Dados_recolhidos/<volta>_0_eskf3d.mcap ../../data/<volta>/<volta>_0.mcap
+```
 
 ---
 
@@ -149,14 +139,13 @@ VA_TPratico/
 ├── .devcontainer/           abrir o projeto no contentor com o VS Code
 ├── data/                    bags gravados (volume /data); data/Dados_recolhidos/: bag inteiro + trajetórias exportadas
 ├── src/
-│   ├── va_g07/              pacote ROS 2 do grupo: ESKF 3D (eskf3d.py, eskf3d_no.py), rota, perceção do modelo
-│   └── va_planeamento/      pacote comum: grelha local + A*
+│   └── va_g07/              pacote ROS 2 do grupo: ESKF 3D (eskf3d.py, eskf3d_no.py), rota, grelha local + A*, perceção do modelo
 └── outros/
-    ├── Código/              processamento offline (Interpretação_dados.py, Simular_tempo_real.py, …)
+    ├── Código/              processamento offline (Interpretação_dados.py, Comparar_eskf3d.py, …)
     ├── docker/              scripts que correm dentro do contentor (copiados pelo Dockerfile)
     ├── docs/                aula10.md (aquisição no carro e exercícios)
     ├── Documentação_VA_Prático/, documentos/, *.pdf   relatório, guias, datasheets, teses
-    ├── media/               GIF do README
+    ├── Gifs_Read.me/        GIF do README
     ├── tools/               figura_bag.py, estudo_astar.py, renomear_grupo.sh
     └── ler_bag.sh, ler_can.py, ler_can.sh
 ```

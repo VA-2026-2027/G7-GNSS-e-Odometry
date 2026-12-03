@@ -2,7 +2,6 @@
 pip install mcap mcap-ros2-support numpy
 
 Exemplos:
-  offline vs tempo real simulado:   python Comparar_eskf3d.py X_eskf3d.mcap X_eskf3d_tempo_real.mcap
   offline vs gravado no carro (nó ROS 2, no mesmo bag dos sensores):
                                     python Comparar_eskf3d.py X_eskf3d.mcap <bag do carro>.mcap
 

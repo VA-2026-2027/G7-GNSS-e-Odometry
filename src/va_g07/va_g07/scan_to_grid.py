@@ -15,7 +15,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from va_planeamento.grid import LocalGrid
+from va_g07.grid import LocalGrid
 
 
 class ScanToGrid(Node):

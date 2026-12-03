@@ -18,7 +18,7 @@ setup(
     zip_safe=True,
     maintainer='Grupo 07',
     maintainer_email='grupo07@ua.pt',
-    description='Grupo 07: rota global GNSS -> objetivo local; simulador e perceção do modelo',
+    description='Grupo 07: ESKF 3D (localização), rota global GNSS -> objetivo local, planeador local A*; simulador e perceção do modelo',
     license='MIT',
     entry_points={
         'console_scripts': [
@@ -27,6 +27,7 @@ setup(
             'rota_objetivo = va_g07.rota_objetivo:main',
             'rota_de_bag = va_g07.rota_de_bag:main',
             'eskf3d_no = va_g07.eskf3d_no:main',
+            'local_astar = va_g07.local_astar:main',
         ],
     },
 )

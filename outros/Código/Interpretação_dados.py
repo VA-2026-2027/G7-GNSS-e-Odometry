@@ -194,7 +194,7 @@ EXPORTAR_MCAP = True
 # ficheiros gerados (por este script, pelo Interpretação_dados_ESKF2D.py e pelo Exportar_inspva.py):
 # nunca são lidos como entrada quando se indica uma pasta
 SUFIXOS_EXPORTADOS = ('_odometro', '_odometro_giro', '_kalman_can', '_kalman_giro', '_eskf3d', '_eskf_can',
-                      '_eskf_giro', '_inspva', '_eskf3d_tempo_real')
+                      '_eskf_giro', '_inspva')
 TOPICO_SAIDA_ODO = '/localizacao/odometro_can'      # dead reckoning: odómetro + ângulo da roda (CAN)
 TOPICO_SAIDA_ODO_GIRO = '/localizacao/odometro_giro'  # dead reckoning: odómetro + giroscópio (IMU)
 TOPICO_SAIDA_EKF_CAN = '/localizacao/kalman_can'    # EKF com rotação pelo ângulo do volante (CAN)

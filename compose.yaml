@@ -112,10 +112,10 @@ services:
       ros2 run va_g07 rota_objetivo --ros-args -r __ns:=/${GRUPO:-g07}
       --params-file /ws/install/va_g07/share/va_g07/config/params.yaml
 
-  planeador:                  # comum a todos: grelha_local -> caminho_local + estado
+  planeador:                  # A* (va_g07/local_astar.py): grelha_local -> caminho_local + estado
     <<: *ros
     command: >
-      ros2 run va_planeamento local_astar --ros-args -r __ns:=/${GRUPO:-g07}
+      ros2 run va_g07 local_astar --ros-args -r __ns:=/${GRUPO:-g07}
       --params-file /ws/install/va_g07/share/va_g07/config/params.yaml
 
   # ----------------------------------------------------------------- gravação e visualização

@@ -22,7 +22,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.time import Time
 
-from va_planeamento.grid import LocalGrid
+from va_g07.grid import LocalGrid
 
 from .rota import SeguidorRota, ler_csv
 

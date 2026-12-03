@@ -65,7 +65,7 @@ services:
   planeador:
     <<: *ros
     command: >
-      ros2 run va_planeamento local_astar --ros-args -r __ns:=/${GRUPO:-g07}
+      ros2 run va_g07 local_astar --ros-args -r __ns:=/${GRUPO:-g07}
       --params-file /ws/install/va_g07/share/va_g07/config/params.yaml
 
   gravador:

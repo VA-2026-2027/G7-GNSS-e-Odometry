@@ -1,8 +1,8 @@
-"""Testes do A* e da grelha (correm sem ROS: python3 -m pytest src/va_planeamento)."""
+"""Testes do A* e da grelha (correm sem ROS: python3 -m pytest src/va_g07)."""
 import numpy as np
 
-from va_planeamento.astar import ParametrosPlaneador, astar, planear
-from va_planeamento.grid import LIVRE, OCUPADO, LocalGrid
+from va_g07.astar import ParametrosPlaneador, astar, planear
+from va_g07.grid import LIVRE, OCUPADO, LocalGrid
 
 
 def grelha_livre():

@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pytest \
     && rm -rf /var/lib/apt/lists/*
 
-# Workspace ROS 2: o pacote comum (va_planeamento) e o pacote do grupo (va_g07)
+# Workspace ROS 2: o pacote do grupo (va_g07)
 WORKDIR /ws
 COPY src/ src/
 RUN source /opt/ros/jazzy/setup.bash && colcon build

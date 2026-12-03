@@ -23,6 +23,7 @@ global publicado como objetivo do planeador local (A*).
 | `driver` | `novatel_oem7_driver` | | `/novatel/oem7/inspva`, `/novatel/oem7/bestpos`, `/novatel/oem7/rawimusx`, ... |
 | `tf` | `static_transform_publisher` ×2 | | `/tf_static`: `base_link` → `imu_link`, `base_link` → `gps` |
 | `can` | `socketcan_receiver` + `can_direcao.py` | `can0` | `/can/raw` (can_msgs/Frame), `/can/steering_angle` (ackermann_msgs/AckermannDriveStamped) |
+| `localizacao` | `eskf3d_no` (**nó do G7**, ESKF 3D em tempo real; ver README) | `rawimusx`, `fix`, `bestvel`, `inspva`, `inspvax`, `/encoder/posicao`, `/can/steering_angle`, `/tf_static` | `/localizacao/eskf3d` (sensor_msgs/NavSatFix), `/localizacao/eskf3d/odom` (nav_msgs/Odometry) |
 | `rota` | `rota_objetivo` (**nó do G7**) | `/novatel/oem7/inspva` + rota (CSV lat,lon) | `/g07/objetivo` (geometry_msgs/PoseStamped), `/g07/rota_local` (nav_msgs/Path), `/g07/grelha_local` (toda -1) |
 | `percecao` | `scan_to_grid` (exemplo do modelo, só com o simulador) | `/scan`, `/tf_static` | `/g07/grelha_local` (nav_msgs/OccupancyGrid) |
 | `planeador` | `local_astar` (comum, `src/va_planeamento`) | `/g07/grelha_local`, `/g07/objetivo` | `/g07/caminho_local` (nav_msgs/Path), `/g07/estado` (std_msgs/String), `/g07/zona_proibida` |

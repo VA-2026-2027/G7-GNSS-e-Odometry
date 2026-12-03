@@ -1,8 +1,9 @@
 #!/bin/bash
 # Grava em MCAP o que estiver a ser publicado: recetor (/novatel/oem7/*), CAN bus (/can/*), encoder (/encoder/*),
-# LiDAR simulado ou reproduzido (/scan), resultados do grupo (/<GRUPO>/*) e as TF.
+# ESKF 3D em tempo real (/localizacao/*), LiDAR simulado ou reproduzido (/scan), resultados do grupo (/<GRUPO>/*)
+# e as TF.
 # O nome do bag diz o que tem (hora em UTC):
-#   <grupo>_<gnss-ins-can-encoder | gnss-ins | can | encoder | resultados>_<data>_<percurso>
+#   <grupo>_<gnss-ins-can-encoder | gnss-ins | can | encoder | eskf3d | resultados>_<data>_<percurso>
 #   (com sensores e resultados: <grupo>_gnss-ins-can-resultados_...)
 source /opt/ros/jazzy/setup.bash
 G="${GRUPO:-g07}"
@@ -43,10 +44,11 @@ PARTES=()
 [ "$GNSS" = 1 ] && PARTES+=(gnss-ins)
 [ "$CAN" = 1 ] && PARTES+=(can)
 [ "$ENC" = 1 ] && PARTES+=(encoder)
+tem '^/localizacao/' && PARTES+=(eskf3d)   # nó eskf3d_no (as estimativas só começam quando o INS alinhar)
 [ "$RES" = 1 ] && PARTES+=(resultados)
 SENSOR=$(IFS=-; echo "${PARTES[*]}")
 NOME="${G}_${SENSOR}_$(date +%Y%m%d_%H%M%S)_${PERCURSO:-teste}"
 
 echo "[gravar] A gravar em /data/$NOME (Ctrl+C para parar)"
 # exec: o ros2 bag recebe diretamente o sinal de paragem e fecha o MCAP corretamente
-exec ros2 bag record -s mcap -o "/data/$NOME" -e "^/(novatel/.*|can/.*|encoder/.*|scan|$G/.*|tf|tf_static)$"
+exec ros2 bag record -s mcap -o "/data/$NOME" -e "^/(novatel/.*|can/.*|encoder/.*|localizacao/.*|scan|$G/.*|tf|tf_static)$"

@@ -39,7 +39,7 @@ SUFIXO_SAIDA = '_inspva'                        # <nome>_inspva.mcap, ao lado do
 FRAME_ID = 'gps_link'
 # ficheiros gerados pelos scripts de interpretação: nunca são lidos como entrada
 SUFIXOS_GERADOS = ('_odometro', '_odometro_giro', '_kalman', '_kalman_can', '_kalman_giro', '_eskf', '_eskf_can',
-                   '_eskf_giro', '_eskf3d', '_inspva')
+                   '_eskf_giro', '_eskf3d', '_inspva', '_eskf3d_tempo_real')
 
 NOMES_ESTADO_INS = {0: 'INS_INACTIVE', 1: 'INS_ALIGNING', 2: 'INS_HIGH_VARIANCE', 3: 'INS_SOLUTION_GOOD',
                     6: 'INS_SOLUTION_FREE', 7: 'INS_ALIGNMENT_COMPLETE', 8: 'DETERMINING_ORIENTATION',

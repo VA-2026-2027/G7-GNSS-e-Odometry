@@ -5,8 +5,10 @@
 #   docker compose build
 #   docker compose --profile simulado up                 -> LiDAR simulado + perceção + planeador
 #   docker compose --profile reproduzir up               -> o mesmo, com um bag gravado (BAG=...)
-#   docker compose --profile sensor up                   -> driver NovAtel + CAN + encoder + perceção + planeador
-#   docker compose --profile sensor --profile gravar up  -> aquisição no carro: tudo gravado em MCAP
+#   docker compose --profile sensor up                   -> driver NovAtel + CAN + encoder + ESKF 3D + perceção + planeador
+#   docker compose --profile sensor --profile gravar up  -> aquisição no carro: tudo gravado em MCAP (com o ESKF 3D)
+#   docker compose --profile sensor --profile gravar --profile foxglove up
+#                                                        -> o mesmo, a ver o ESKF 3D em direto no Foxglove
 #   ... --profile foxglove                               -> foxglove_bridge (porta 8765)
 #   ... --profile rviz                                   -> rviz2 (Linux, X11)
 #
@@ -90,7 +92,15 @@ services:
       --topics ${TOPICOS:-/scan /tf /tf_static}
 
   # ----------------------------------------------------------------- processamento
-  percecao:                   # exemplo do modelo (LiDAR 2D): /scan -> grelha_local; só publica com o simulador
+  localizacao:                # ESKF 3D em tempo real (o mesmo filtro do Interpretação_dados.py):
+    <<: *ros                  # sensores -> /localizacao/eskf3d (NavSatFix) + /localizacao/eskf3d/odom
+    profiles: [sensor, reproduzir]
+    restart: unless-stopped
+    command: >
+      ros2 run va_g07 eskf3d_no --ros-args
+      --params-file /ws/install/va_g07/share/va_g07/config/params.yaml
+
+  percecao:                  # exemplo do modelo (LiDAR 2D): /scan -> grelha_local; só publica com o simulador
     <<: *ros
     command: >
       ros2 run va_g07 scan_to_grid --ros-args -r __ns:=/${GRUPO:-g07}

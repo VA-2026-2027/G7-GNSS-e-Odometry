@@ -60,6 +60,11 @@ from mcap.reader import make_reader
 from mcap_ros2.reader import read_ros2_messages
 from mcap_ros2.writer import Writer
 
+# O ESKF 3D (filtro e parâmetros E3D_*) está em src/va_g07/va_g07/eskf3d.py, partilhado com o nó ROS 2 de tempo
+# real (eskf3d_no). Só usa numpy: importa-se daqui sem ROS (as pastas Código/ e src/ têm de estar lado a lado).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src' / 'va_g07'))
+from va_g07.eskf3d import Eskf3D, inclinacao_de_acel  # noqa: E402
+
 # ##########################################################################################
 #                                 ADAPTAÇÃO AO CARRO
 # ##########################################################################################
@@ -169,37 +174,9 @@ EKF_REABRIR_P_M = 5.0      # ao voltar a aceitar o GNSS depois dessa rejeição 
 # ----------------------- ESKF 3D (GNSS/INS loosely-coupled, estilo INSPVA) -----------------------
 # A "nossa solução". Filtro de erro-estado 3D: atitude completa (roll/pitch/yaw) do giroscópio, COM compensação
 # da gravidade (o ESKF 2D, no script Interpretação_dados_ESKF2D.py, não a tem).
-# Estado nominal [p(3), v(3), quaternião, b_a(3), b_g(3), k]; erro-estado de 16 (δθ pequeno). k = fator de escala
-# do odómetro (como no EKF): sem ele o odómetro, que mede ~9 % a mais, fazia o filtro "andar" demais na cave.
 # Funde GNSS (posição+velocidade 3D) + IMU (acel+giro) + odómetro (long.+não-holonómica) + CAN (auxílio de yaw).
+# O filtro e os seus parâmetros (E3D_*) estão em src/va_g07/va_g07/eskf3d.py: valem aqui e no tempo real.
 USAR_ESKF3D = True
-GRAVIDADE = 9.80665         # m/s² (referencial de navegação ENU: g = [0, 0, -GRAVIDADE])
-E3D_SIGMA_ACEL = 0.05       # ruído do acelerómetro (m/s²/√Hz -> m/s² por amostra) na previsão da velocidade
-E3D_SIGMA_GIRO = 0.002      # ruído do giroscópio (rad/s) na previsão da atitude
-E3D_SIGMA_BIAS_A = 1e-3     # random-walk do bias do acelerómetro (m/s² por √s)
-E3D_SIGMA_BIAS_G = 1e-6     # random-walk do bias do giroscópio (rad/s por √s), igual ao EKF (EKF_SIGMA_BIAS). Com
-                            # 1e-5 o bias z "derivava" no minuto antes da cave (0,147 º/s vs 0,106 real a céu aberto)
-                            # e, sem GNSS, esse erro tirava ~5º de rotação: −5 m de erro lateral à saída do túnel.
-E3D_SIGMA_ESCALA = 1e-5     # random-walk do fator de escala do odómetro (por √s), igual ao EKF
-E3D_SIGMA_POS_V = 2.0       # erro da posição vertical GNSS (m; a altura GNSS é pior que a horizontal)
-E3D_SIGMA_VEL = 0.1         # erro da velocidade GNSS /bestvel (m/s)
-E3D_SIGMA_ODO = 0.5         # erro da velocidade longitudinal do odómetro (m/s) por amostra. O odómetro entra a
-                            # ~70 Hz e os seus erros (escala, glitches do encoder, modelo da roda) não são
-                            # independentes de amostra para amostra: com 0.15 o filtro ficava confiante demais
-                            # (σ ≈ 0.1 m), ignorava o GNSS no arranque e afastava-se ~10 m. 0.5-1.0 dá o mesmo.
-E3D_SIGMA_NOHOLO = 0.2      # restrição não-holonómica: velocidade lateral/vertical do corpo ≈ 0 (m/s)
-E3D_SIGMA_CAN = 0.05        # auxílio do CAN: ruído da taxa de guinada do modelo bicicleta (rad/s)
-E3D_SIGMA_NIVEL = 3.0       # nivelamento pelo acelerómetro: fixa roll/pitch à gravidade. σ grande (m/s²) para
-                            # tolerar a aceleração real do movimento e só corrigir a inclinação a longo prazo
-# σ inicial: pos E,N (m, do GNSS), pos U (m), vel (m/s, ×3), atitude roll/pitch/yaw (rad), b_a (m/s², ×3),
-# b_g (rad/s, ×3), escala do odómetro
-E3D_P0 = (0.3, 0.3, 3.0, 1.0, 1.0, 1.0, math.radians(2), math.radians(2), math.radians(3),
-          0.1, 0.1, 0.1, 0.01, 0.01, 0.01, 0.05)
-E3D_LIMIAR_NIS = 16.3       # portão de outliers do GNSS (posição 3D, χ² 3 g.l. a 0,1 %)
-E3D_SIGMA_POS_DIST = 0.02   # sem GNSS, o σ horizontal da posição cresce esta fração da distância percorrida desde o
-                            # último fix aceite (~2 %: erro de escala do odómetro + rumo). O modelo do filtro só vê o
-                            # ruído branco das medições e fica otimista (σ ~0,7 m à saída da cave, erro real ~5 m);
-                            # com isto o σ acompanha o erro e, quando o GNSS volta, o filtro aceita a correção logo
 
 # --------------------- comparação com a solução da NovAtel (INSPVA / INSPVAX) ---------------------
 # A solução INS/SPAN da NovAtel (tightly-coupled) é o melhor disponível no ficheiro e serve de referência:
@@ -216,7 +193,7 @@ EXPORTAR_MCAP = True
 # ficheiros gerados (por este script, pelo Interpretação_dados_ESKF2D.py e pelo Exportar_inspva.py):
 # nunca são lidos como entrada quando se indica uma pasta
 SUFIXOS_EXPORTADOS = ('_odometro', '_odometro_giro', '_kalman_can', '_kalman_giro', '_eskf3d', '_eskf_can',
-                      '_eskf_giro', '_inspva')
+                      '_eskf_giro', '_inspva', '_eskf3d_tempo_real')
 TOPICO_SAIDA_ODO = '/localizacao/odometro_can'      # dead reckoning: odómetro + ângulo da roda (CAN)
 TOPICO_SAIDA_ODO_GIRO = '/localizacao/odometro_giro'  # dead reckoning: odómetro + giroscópio (IMU)
 TOPICO_SAIDA_EKF_CAN = '/localizacao/kalman_can'    # EKF com rotação pelo ângulo do volante (CAN)
@@ -626,52 +603,8 @@ def filtro_kalman(t, v, u, t_gps, gx, gy, var_gps, th0, modo='can'):
 
 
 # ================================ ESKF 3D (GNSS/INS, estilo INSPVA) ================================
-# Quaternião q = [w, x, y, z], unitário, rotação CORPO -> NAVEGAÇÃO (v_nav = R(q)·v_corpo). Erro de atitude
-# global: R_verdadeiro = (I + [δθ]×)·R  -> injeção por multiplicação à esquerda. Convenções validadas
-# numericamente contra o INSPVA (roll/pitch/yaw) - ver a janela de atitude.
-def skew(v):
-    return np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
-
-
-def quat_mult(a, b):
-    w1, x1, y1, z1 = a
-    w2, x2, y2, z2 = b
-    return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
-                     w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
-                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
-                     w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
-
-
-def quat_para_R(q):
-    w, x, y, z = q
-    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-
-
-def quat_de_euler(roll, pitch, yaw):             # ZYX (nav = Rz(yaw)·Ry(pitch)·Rx(roll))
-    cr, sr = math.cos(roll / 2), math.sin(roll / 2)
-    cp, sp = math.cos(pitch / 2), math.sin(pitch / 2)
-    cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
-    return np.array([cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy,
-                     cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy])
-
-
-def R_para_euler(R):                             # -> (roll, pitch, yaw) em rad
-    yaw = math.atan2(R[1, 0], R[0, 0])
-    pitch = math.atan2(-R[2, 0], math.hypot(R[2, 1], R[2, 2]))
-    roll = math.atan2(R[2, 1], R[2, 2])
-    return roll, pitch, yaw
-
-
-def quat_de_rotvec(v):                           # vetor de rotação (rad) -> quaternião
-    th = float(np.linalg.norm(v))
-    if th < 1e-9:
-        return np.array([1.0, 0.5 * v[0], 0.5 * v[1], 0.5 * v[2]])
-    e = v / th
-    return np.array([math.cos(th / 2), *(math.sin(th / 2) * e)])
-
-
+# O filtro (classe Eskf3D) está em src/va_g07/va_g07/eskf3d.py, partilhado com o nó de tempo real. Aqui só se
+# inicializa e se lhe entregam as medições gravadas, por ordem de tempo.
 def filtro_eskf_3d(t_imu, a_imu, g_imu, t_fix, gx, gy, gz, var_fix,
                    t_vel, ve, vn, vu, t_odo, v_odo, th0, delta_odo=None):
     """ESKF 3D loosely-coupled GNSS/INS (estilo INSPVA). Estado nominal: p(3), v(3), q(quaternião), b_a(3),
@@ -680,74 +613,18 @@ def filtro_eskf_3d(t_imu, a_imu, g_imu, t_fix, gx, gy, gz, var_fix,
     não-holonómica lateral e vertical, no centro do eixo traseiro) e auxílio do CAN (taxa de guinada). O estado p
     é a posição do IMU. Devolve dict com tempos, trajetória no base_link (E,N), σ, atitude (roll/pitch/yaw), escala
     do odómetro e inovações do GNSS."""
-    L = -np.asarray(POS_IMU, float)                              # IMU -> base_link no corpo (frente, esq., cima)
-    # IMU -> centro do eixo traseiro (onde o odómetro mede e não há derrapagem lateral nem vertical); o eixo
-    # está meia distância entre eixos atrás do base_link e 10 cm abaixo dele (o base_link está 10 cm acima dos eixos)
-    D_EIXO = np.array([-WHEEL_BASE / 2, 0.0, -0.1]) - np.asarray(POS_IMU, float)
-    g_nav = np.array([0.0, 0.0, -GRAVIDADE])
-    # ---- inicialização ----
+    filtro = Eskf3D(POS_IMU, WHEEL_BASE, EKF_REJEICAO_MAX_S, EKF_REABRIR_P_M)
+    # ---- inicialização no 1.º fix ----
     jan0 = t_imu < t_imu[0] + 1.0                                # 1.º segundo (carro ~parado no arranque)
     a0 = a_imu[jan0, :3].mean(0) if jan0.any() else a_imu[0, :3]
-    roll0 = math.atan2(a0[1], a0[2])                             # inclinação a partir da gravidade medida
-    pitch0 = math.atan2(-a0[0], math.hypot(a0[1], a0[2]))
-    q = quat_de_euler(roll0, pitch0, th0)
-    R = quat_para_R(q)
-    p = np.array([gx[0], gy[0], gz[0]]) - R @ L                  # posição do IMU = base_link - braço (em nav)
+    roll0, pitch0 = inclinacao_de_acel(a0)                       # inclinação a partir da gravidade medida
     if len(t_vel):
         j = int(np.searchsorted(t_vel, t_fix[0]))
         j = min(max(j, 0), len(t_vel) - 1)
-        v = np.array([ve[j], vn[j], vu[j]])
+        v0 = np.array([ve[j], vn[j], vu[j]])
     else:
-        v = np.zeros(3)
-    b_a = np.zeros(3)
-    b_g = np.zeros(3)
-    k = 1.0                                                      # escala do odómetro
-    NE = 16                                                      # n.º de erro-estados
-    P = np.diag(np.square(E3D_P0))
-    P[0, 0] = P[1, 1] = var_fix[0] + E3D_P0[0] ** 2
-    I_NE = np.eye(NE)
-    Qc_a, Qc_g = E3D_SIGMA_ACEL ** 2, E3D_SIGMA_GIRO ** 2
-    Qc_ba, Qc_bg, Qc_k = E3D_SIGMA_BIAS_A ** 2, E3D_SIGMA_BIAS_G ** 2, E3D_SIGMA_ESCALA ** 2
-
-    def prever(p, v, q, b_a, b_g, P, a_m, w_m, dt):
-        if dt <= 0:
-            return p, v, q, P
-        R = quat_para_R(q)
-        f = a_m - b_a                                            # força específica (corpo)
-        a_nav = R @ f + g_nav
-        p = p + v * dt + 0.5 * a_nav * dt * dt
-        v = v + a_nav * dt
-        q = quat_mult(q, quat_de_rotvec((w_m - b_g) * dt))
-        q = q / np.linalg.norm(q)
-        F = np.zeros((NE, NE))
-        F[0:3, 3:6] = np.eye(3)
-        F[3:6, 6:9] = -skew(R @ f)
-        F[3:6, 9:12] = -R
-        F[6:9, 12:15] = -R
-        Phi = I_NE + F * dt
-        Q = np.zeros((NE, NE))
-        Q[3:6, 3:6] = np.eye(3) * (Qc_a * dt * dt)
-        Q[6:9, 6:9] = np.eye(3) * (Qc_g * dt * dt)
-        Q[9:12, 9:12] = np.eye(3) * (Qc_ba * dt)
-        Q[12:15, 12:15] = np.eye(3) * (Qc_bg * dt)
-        Q[15, 15] = Qc_k * dt
-        P = Phi @ P @ Phi.T + Q
-        return p, v, q, P
-
-    def aplicar(p, v, q, b_a, b_g, P, H, resid, Rm):
-        nonlocal k
-        S = H @ P @ H.T + Rm
-        K = P @ H.T @ np.linalg.inv(S)
-        dx = K @ resid
-        p = p + dx[0:3]
-        v = v + dx[3:6]
-        q = quat_mult(quat_de_rotvec(dx[6:9]), q)               # erro global -> multiplica à esquerda
-        q = q / np.linalg.norm(q)
-        b_a = b_a + dx[9:12]
-        b_g = b_g + dx[12:15]
-        k = k + dx[15]
-        P = (I_NE - K @ H) @ P
-        return p, v, q, b_a, b_g, P, S
+        v0 = np.zeros(3)
+    filtro.iniciar(t_fix[0], (gx[0], gy[0], gz[0]), var_fix[0], roll0, pitch0, th0, v0, a_imu[0, :3], g_imu[0, :3])
 
     # linha temporal única (0=IMU, 1=GNSS pos, 2=GNSS vel, 3=odómetro)
     blocos = []
@@ -760,82 +637,24 @@ def filtro_eskf_3d(t_imu, a_imu, g_imu, t_fix, gx, gy, gz, var_fix,
 
     tempos, pos_ant, sig_xy, att = [], [], [], []
     inov_t, inov_v, inov_s, inov_ok = [], [], [], []
-    cur_a, cur_w = a_imu[0, :3].astype(float), g_imu[0, :3].astype(float)
-    t_prev, t_rej = t_fix[0], None
-    d_sem_gnss, t_odo_ant = 0.0, None                           # distância desde o último fix GNSS aceite
     for t_ev, cod, idx in ev:
         if t_ev < t_fix[0]:
             continue
         idx = int(idx)
-        p, v, q, P = prever(p, v, q, b_a, b_g, P, cur_a, cur_w, t_ev - t_prev)
-        t_prev = t_ev
-        R = quat_para_R(q)
         if cod == 0:
-            cur_a, cur_w = a_imu[idx, :3], g_imu[idx, :3]
+            filtro.imu(t_ev, a_imu[idx, :3], g_imu[idx, :3])
         elif cod == 1:                                          # posição 3D do /fix (no base_link)
-            hx = p + R @ L
-            H = np.zeros((3, NE))
-            H[:, 0:3] = np.eye(3)
-            H[:, 6:9] = -skew(R @ L)
-            Rm = np.diag([var_fix[idx], var_fix[idx], E3D_SIGMA_POS_V ** 2])
-            resid = np.array([gx[idx], gy[idx], gz[idx]]) - hx
-            S = H @ P @ H.T + Rm
-            nis = float(resid @ np.linalg.inv(S) @ resid)
-            ok = nis <= E3D_LIMIAR_NIS
-            if not ok:
-                t_rej = t_ev if t_rej is None else t_rej
-                ok = t_ev - t_rej > EKF_REJEICAO_MAX_S
-                if ok:
-                    P[0, 0] = max(P[0, 0], EKF_REABRIR_P_M ** 2)
-                    P[1, 1] = max(P[1, 1], EKF_REABRIR_P_M ** 2)
-            if ok:
-                t_rej, d_sem_gnss = None, 0.0
-                p, v, q, b_a, b_g, P, S = aplicar(p, v, q, b_a, b_g, P, H, resid, Rm)
-            inov_t.append(t_ev); inov_v.append(resid[:2]); inov_s.append(np.sqrt(np.diag(S)[:2])); inov_ok.append(ok)
+            resid, sig, ok = filtro.fix(t_ev, (gx[idx], gy[idx], gz[idx]), var_fix[idx])
+            inov_t.append(t_ev); inov_v.append(resid); inov_s.append(sig); inov_ok.append(ok)
         elif cod == 2:                                          # GNSS velocidade 3D (/bestvel)
-            H = np.zeros((3, NE)); H[:, 3:6] = np.eye(3)
-            resid = np.array([ve[idx], vn[idx], vu[idx]]) - v
-            p, v, q, b_a, b_g, P, _ = aplicar(p, v, q, b_a, b_g, P, H, resid, np.eye(3) * E3D_SIGMA_VEL ** 2)
-        elif cod == 3:                                          # odómetro (long.) + não-holonómica (lat./vert.)
-            # incerteza da posição proporcional à distância sem GNSS: σ_extra = E3D_SIGMA_POS_DIST·d. Soma-se a
-            # diferença das variâncias (d_novo² − d²), para o total acumulado ser (rel·d)² e não a soma de passos
-            if t_odo_ant is not None:
-                d_novo = d_sem_gnss + abs(v_odo[idx]) * (t_ev - t_odo_ant)
-                dvar = E3D_SIGMA_POS_DIST ** 2 * (d_novo ** 2 - d_sem_gnss ** 2)
-                P[0, 0] += dvar
-                P[1, 1] += dvar
-                d_sem_gnss = d_novo
-            t_odo_ant = t_ev
-            # velocidade do centro do eixo traseiro no corpo: v_IMU + ω × (eixo - IMU)
-            vb = R.T @ v + np.cross(cur_w - b_g, D_EIXO)
-            H = np.zeros((3, NE))
-            H[:, 3:6] = R.T
-            H[:, 6:9] = R.T @ skew(v)
-            H[0, 15] = -v_odo[idx]                              # h_x = vb_x - k·v_odo
-            resid = np.array([k * v_odo[idx], 0.0, 0.0]) - vb
-            Rm = np.diag([E3D_SIGMA_ODO ** 2, E3D_SIGMA_NOHOLO ** 2, E3D_SIGMA_NOHOLO ** 2])
-            p, v, q, b_a, b_g, P, _ = aplicar(p, v, q, b_a, b_g, P, H, resid, Rm)
-            if delta_odo is not None:                           # auxílio do CAN: fixa o bias do giroscópio em z
-                vb = quat_para_R(q).T @ v + np.cross(cur_w - b_g, D_EIXO)
-                w_can = vb[0] * math.tan(delta_odo[idx]) / WHEEL_BASE
-                H = np.zeros((1, NE)); H[0, 14] = 1.0
-                resid = np.array([cur_w[2] - w_can]) - b_g[2]
-                p, v, q, b_a, b_g, P, _ = aplicar(p, v, q, b_a, b_g, P, H, resid, np.array([[E3D_SIGMA_CAN ** 2]]))
-            # nivelamento pelo acelerómetro: ao parar, a força específica = gravidade no corpo -> observa roll/pitch.
-            # σ grande (E3D_SIGMA_NIVEL) ignora a aceleração dinâmica e só fixa a inclinação a longo prazo.
-            Rq = quat_para_R(q)
-            u_g = np.array([0.0, 0.0, GRAVIDADE])
-            h_lvl = Rq.T @ u_g + b_a
-            H = np.zeros((3, NE)); H[:, 6:9] = Rq.T @ skew(u_g); H[:, 9:12] = np.eye(3)
-            resid = cur_a - h_lvl
-            p, v, q, b_a, b_g, P, _ = aplicar(p, v, q, b_a, b_g, P, H, resid, np.eye(3) * E3D_SIGMA_NIVEL ** 2)
-            R = quat_para_R(q)
-            ant = p + R @ L                                     # base_link
-            tempos.append(t_ev); pos_ant.append(ant[:2]); sig_xy.append(np.sqrt(np.clip(np.diag(P)[:2], 0, None)))
-            att.append(R_para_euler(R))
+            filtro.velocidade(t_ev, (ve[idx], vn[idx], vu[idx]))
+        elif cod == 3:                                          # odómetro + CAN + nivelamento
+            s = filtro.odometro(t_ev, v_odo[idx], None if delta_odo is None else delta_odo[idx])
+            tempos.append(t_ev); pos_ant.append((s.e, s.n)); sig_xy.append((s.sig_e, s.sig_n))
+            att.append((s.roll, s.pitch, s.yaw))
     pos_ant = np.asarray(pos_ant).reshape(-1, 2)
     return {'t': np.asarray(tempos), 'ax': pos_ant[:, 0], 'ay': pos_ant[:, 1],
-            'sig': np.asarray(sig_xy).reshape(-1, 2), 'att': np.asarray(att).reshape(-1, 3), 'k': k,
+            'sig': np.asarray(sig_xy).reshape(-1, 2), 'att': np.asarray(att).reshape(-1, 3), 'k': filtro.k,
             'inov': (np.asarray(inov_t), np.asarray(inov_v).reshape(-1, 2),
                      np.asarray(inov_s).reshape(-1, 2), np.asarray(inov_ok, dtype=bool))}
 

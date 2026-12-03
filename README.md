@@ -89,6 +89,48 @@ python Animar_eskf3d.py      # -> media/eskf3d_animado.gif (descarrega a imagem 
 
 O `_eskf3d.mcap` desta sessão já está gerado em `Dados_recolhidos/`, e pode abrir-se diretamente no Foxglove.
 
+## Em tempo real (no carro)
+
+O mesmo ESKF 3D também corre **enquanto se conduz**, como nó ROS 2 (`eskf3d_no`) no Docker. O filtro está num só ficheiro, [`src/va_g07/va_g07/eskf3d.py`](src/va_g07/va_g07/eskf3d.py), usado pelo `Interpretação_dados.py` e pelo nó, por isso os dois modos dão o mesmo resultado. Os parâmetros do filtro (`E3D_*`) afinam-se aí; os do carro (encoder, distância entre eixos, …) estão no `Interpretação_dados.py` e, para o nó, em [`src/va_g07/config/params.yaml`](src/va_g07/config/params.yaml).
+
+O nó recebe os mesmos tópicos da tabela acima, à medida que chegam, e publica:
+
+| Tópico | Tipo | Conteúdo |
+|---|---|---|
+| `/localizacao/eskf3d` | `sensor_msgs/NavSatFix` | O mesmo do `_eskf3d.mcap`: posição do carro + incerteza |
+| `/localizacao/eskf3d/odom` | `nav_msgs/Odometry` | Posição local (origem no 1.º fix), atitude roll/pitch/yaw e velocidade |
+
+**No carro** (Linux, ver [docs/aula10.md](docs/aula10.md)):
+
+```bash
+docker compose build                                                  # depois de cada alteração em src/
+docker compose --profile sensor --profile gravar --profile foxglove up
+docker compose logs -f localizacao                                    # (outro terminal) estado do filtro
+```
+
+- **Foxglove:** *Open connection* → *Foxglove WebSocket* → `ws://localhost:8765` (de outro computador na mesma rede: `ws://<IP do portátil>:8765`). No painel **Map**, ativar `/localizacao/eskf3d`. O mapa de fundo precisa de internet (hotspot do telemóvel).
+- O filtro só arranca quando o INS da NovAtel alinha (rumo com σ < 2°), o que pode exigir andar um pouco. Até lá, o log do serviço `localizacao` diz do que está à espera.
+- O bag gravado já inclui `/localizacao/*`. Depois da volta, basta abri-lo no Foxglove. O processamento offline (passos 1 a 4) continua a funcionar igual com esse bag.
+
+**Testar em casa, sem ir ao carro:**
+
+1. **Sem Docker** (Windows ou Linux): o mesmo código do nó, alimentado mensagem a mensagem a partir do MCAP gravado:
+   ```bash
+   cd Código
+   python Simular_tempo_real.py ../Dados_recolhidos/g07_..._exterior2_0.mcap       # -> ..._eskf3d_tempo_real.mcap
+   python Comparar_eskf3d.py ../Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap ../Dados_recolhidos/g07_..._exterior2_0_eskf3d_tempo_real.mcap
+   ```
+2. **Com Docker, a reproduzir o bag** (como se fosse no carro): no `.env`, `BAG=g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2`, e depois `docker compose --profile reproduzir --profile foxglove up`. O reprodutor está em `--loop`: a cada volta do bag o filtro recomeça.
+
+Na volta de 26/11, simulada com o passo 1:
+
+| | Tempo real |
+|---|---|
+| Velocidade do Python | **14×** mais rápido que o tempo real (~7 % de um núcleo) |
+| Atraso de cada estimativa | **~0,1 s** (espera pelas mensagens atrasadas, para as processar por ordem) |
+| Arranque | 40 s após o início da gravação (quando o INS alinhou); o offline começa no 1.º fix |
+| Diferença para o ESKF 3D offline | mediana **1,4 mm**; máx. 9 cm a partir do 1.º minuto (antes, até 2,6 m enquanto converge) |
+
 ---
 
 Aquisição de dados no carro (Docker, driver NovAtel, CAN, encoder) e exercícios da aula 10: ver [docs/aula10.md](docs/aula10.md).

@@ -35,12 +35,12 @@ global publicado como objetivo do planeador local (A*).
 | `Dockerfile` | Imagem: ROS 2 Jazzy + driver NovAtel + SocketCAN + MCAP + Foxglove + workspace `src/` |
 | `compose.yaml` / `compose.windows.yaml` | Serviços (Linux / Windows). Profiles: `sensor`, `simulado`, `reproduzir`, `gravar`, `foxglove`, `rviz` |
 | `.env` | Configuração: grupo, ROS_DOMAIN_ID, percurso, recetor, CAN, bag a reproduzir |
-| `docker/` | Scripts que correm dentro do contentor (driver, CAN, gravação, verificação, deteção da porta) |
+| `outros/docker/` | Scripts que correm dentro do contentor (driver, CAN, gravação, verificação, deteção da porta) |
 | `src/va_planeamento/` | **Comum** (do modelo, sem alterações): grelha local + A* |
 | `src/va_g07/` | **Do grupo**: simulador e nó de perceção do modelo (por agora), parâmetros em `config/params.yaml` |
-| `tools/` | `figura_bag.py` (figuras e GIF a partir de um bag) |
-| `ler_bag.sh` / `ler_bag.py` | Análise off-line sem ROS: resumo, trajetória, atitude, CSV |
-| `ler_can.sh` / `ler_can.py` | CAN off-line sem ROS: IDs gravados e ângulo de direção descodificado de `/can/raw` (CSV + PNG) |
+| `outros/tools/` | `figura_bag.py` (figuras e GIF a partir de um bag) |
+| `ler_bag.py` / `outros/ler_bag.sh` | Análise off-line sem ROS: resumo, trajetória, atitude, CSV |
+| `outros/ler_can.sh` / `outros/ler_can.py` | CAN off-line sem ROS: IDs gravados e ângulo de direção descodificado de `/can/raw` (CSV + PNG) |
 | `data/` | Bags MCAP (na aquisição real, apontar `DATA_DIR` para o SSD externo) |
 
 ## Como correr
@@ -64,7 +64,7 @@ docker compose run --rm driver detectar_recetor.py    # só se a deteção autom
 docker compose up driver                              # só o driver (para verificar)
 docker compose exec driver verificar.sh               # (outro terminal) confirma que há dados
 docker compose --profile sensor --profile gravar up   # driver + CAN + gravação (Ctrl+C para parar)
-./ler_bag.sh data/<pasta_do_bag>                      # análise
+outros/ler_bag.sh data/<pasta_do_bag>                # análise
 sudo chown -R $USER data                              # se precisares de mover/apagar bags
 ```
 
@@ -111,7 +111,7 @@ docker compose logs -f rota planeador                # outro terminal
 ## Planeador local: efeito dos parâmetros (Ex. 5 da aula 10)
 
 Simulador do modelo, objetivo a 25 m em frente, mediana das grelhas com a carrinha a 13-17 m
-(`tools/estudo_astar.py`, que corre o `planear()` do `va_planeamento` sobre as grelhas gravadas).
+(`outros/tools/estudo_astar.py`, que corre o `planear()` do `va_planeamento` sobre as grelhas gravadas).
 
 | Parâmetro | Valor | Nós expandidos | Tempo (ms) | Desvio (m) | Observação |
 |---|---|---|---|---|---|
@@ -132,7 +132,7 @@ Bag `g07_gnss-ins-resultados_20261126_112057_exterior1` (39 s): o `/novatel/oem7
 reproduzido com os serviços `tf`, `rota` e `planeador`, a gravar as saídas do G7. Figuras geradas com
 
 ```bash
-python tools/figura_bag.py data/g07_gnss-ins-resultados_20261126_112057_exterior1 --grupo g07 --gif docs/img/demo.gif
+python outros/tools/figura_bag.py data/g07_gnss-ins-resultados_20261126_112057_exterior1 --grupo g07 --gif outros/docs/img/demo.gif
 ```
 
 ![Três instantes](img/g07_gnss-ins-resultados_20261126_112057_exterior1_instantes.png)
@@ -212,7 +212,7 @@ Copiar as linhas `CAN_DIRECAO_*` sugeridas para o `.env`. Depois:
   o `/can/steering_angle` sai já em ângulo das rodas.
 
 Como `/can/raw` é sempre gravado, um bag feito antes de acertar o sinal não se perde: corrigir o `.env` e
-correr `./ler_can.sh data/<pasta_do_bag>`. A velocidade das rodas (odómetro) vem também em `/can/raw`.
+correr `outros/ler_can.sh data/<pasta_do_bag>`. A velocidade das rodas (odómetro) vem também em `/can/raw`.
 
 ## Problemas comuns
 

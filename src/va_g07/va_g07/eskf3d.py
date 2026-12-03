@@ -1,9 +1,9 @@
 """ESKF 3D (GNSS/INS loosely-coupled, estilo INSPVA): o filtro partilhado pelos dois modos de funcionamento.
 
-  - OFFLINE:     Código/Interpretação_dados.py lê o MCAP gravado e entrega as medições a Eskf3D, por ordem.
+  - OFFLINE:     outros/Código/Interpretação_dados.py lê o MCAP gravado e entrega as medições a Eskf3D, por ordem.
   - TEMPO REAL:  o nó ROS 2 va_g07/eskf3d_no.py recebe as mensagens dos sensores e entrega-as a
                  LocalizadorTempoReal, que as ordena no tempo, inicializa o filtro e chama Eskf3D.
-                 Código/Simular_tempo_real.py faz o mesmo a partir de um MCAP, sem ROS (para testar).
+                 outros/Código/Simular_tempo_real.py faz o mesmo a partir de um MCAP, sem ROS (para testar).
 
 Só usa numpy (sem ROS nem matplotlib): corre no Windows, no Linux e dentro do Docker.
 Os parâmetros do filtro (E3D_*) estão AQUI e valem para os dois modos: afina-se uma vez, num só sítio.

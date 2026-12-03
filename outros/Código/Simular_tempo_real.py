@@ -7,7 +7,7 @@ uma a uma, pela ordem e com a hora a que chegaram na gravação. Serve para test
   - diz se o Python é rápido o suficiente (tempo de cálculo vs duração da gravação) e o atraso das estimativas.
 Para comparar com o ESKF 3D offline: python Comparar_eskf3d.py <nome>_eskf3d.mcap <nome>_eskf3d_tempo_real.mcap
 
-Uso: python Simular_tempo_real.py [ficheiro.mcap | pasta]   (por omissão: o .mcap mais recente de Dados_recolhidos)
+Uso: python Simular_tempo_real.py [ficheiro.mcap | pasta]   (por omissão: o .mcap mais recente de data/Dados_recolhidos)
 """
 import math
 import sys
@@ -18,7 +18,8 @@ import numpy as np
 from mcap_ros2.reader import read_ros2_messages
 from mcap_ros2.writer import Writer
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src' / 'va_g07'))
+RAIZ = Path(__file__).resolve().parents[2]                # raiz do repositório (este script está em outros/Código/)
+sys.path.insert(0, str(RAIZ / 'src' / 'va_g07'))
 from va_g07.eskf3d import LocalizadorTempoReal  # noqa: E402
 
 TOPICOS = {                                   # tópico -> tipo de mensagem do LocalizadorTempoReal
@@ -47,7 +48,7 @@ MSGDEF_NAVSATFIX = (
 
 
 def escolher_ficheiro():
-    caminho = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / 'Dados_recolhidos'
+    caminho = Path(sys.argv[1]) if len(sys.argv) > 1 else RAIZ / 'data' / 'Dados_recolhidos'
     if caminho.is_dir():
         mcaps = sorted((p for p in caminho.glob('*.mcap') if not p.stem.endswith(SUFIXOS_EXPORTADOS)),
                        key=lambda p: p.stat().st_mtime)

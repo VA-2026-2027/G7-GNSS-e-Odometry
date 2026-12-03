@@ -2,7 +2,7 @@
 pip install mcap mcap-ros2-support numpy
 
 Uso:  python Exportar_inspva.py [ficheiro.mcap | pasta]
-      (sem argumento usa o .mcap mais recente de ../Dados_recolhidos)
+      (sem argumento usa o .mcap mais recente de data/Dados_recolhidos)
 
 O /novatel/oem7/inspva é uma mensagem própria da NovAtel (novatel_oem7_msgs/INSPVA): latitude, longitude, altura,
 velocidades, roll/pitch/azimute e o estado do INS. O Foxglove não a desenha no mapa, por isso converte-se cada
@@ -63,7 +63,7 @@ def escolher_ficheiro():
     if len(sys.argv) > 1:
         caminho = Path(sys.argv[1])
     else:
-        caminho = Path(__file__).resolve().parent.parent / 'Dados_recolhidos'
+        caminho = Path(__file__).resolve().parents[2] / 'data' / 'Dados_recolhidos'
         print(f'Nenhum caminho indicado. A utilizar: {caminho}')
     if caminho.is_dir():
         mcaps = sorted((p for p in caminho.glob('*.mcap') if not p.stem.endswith(SUFIXOS_GERADOS)),

@@ -2,12 +2,12 @@
 pip install mcap mcap-ros2-support numpy pillow
 
 Uso:  python Animar_eskf3d.py [ficheiro_eskf3d.mcap]
-      (sem argumento usa o *_eskf3d.mcap mais recente de ../Dados_recolhidos)
+      (sem argumento usa o *_eskf3d.mcap mais recente de data/Dados_recolhidos)
 
 Lê o /localizacao/eskf3d (NavSatFix) gerado pelo Interpretação_dados.py, descarrega os mosaicos de satélite
 (Esri World Imagery, precisa de internet) e desenha o percurso a crescer no tempo. Os troços em que o σ
 horizontal do filtro sobe acima de SIGMA_SEM_GNSS (sem GNSS, parque subterrâneo) ficam a laranja.
-Saída: ../media/eskf3d_animado.gif
+Saída: outros/media/eskf3d_animado.gif
 """
 import io
 import math
@@ -30,16 +30,16 @@ URL_TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/M
 COR_OK = (0, 229, 255)
 COR_SEM_GNSS = (255, 150, 0)
 
-RAIZ = Path(__file__).resolve().parent.parent
-SAIDA = RAIZ / 'media' / 'eskf3d_animado.gif'
+RAIZ = Path(__file__).resolve().parents[2]                # raiz do repositório (este script está em outros/Código/)
+SAIDA = RAIZ / 'outros' / 'media' / 'eskf3d_animado.gif'
 
 
 def escolher_ficheiro():
     if len(sys.argv) > 1:
         return Path(sys.argv[1])
-    mcaps = sorted((RAIZ / 'Dados_recolhidos').glob('*_eskf3d.mcap'), key=lambda p: p.stat().st_mtime)
+    mcaps = sorted((RAIZ / 'data' / 'Dados_recolhidos').glob('*_eskf3d.mcap'), key=lambda p: p.stat().st_mtime)
     if not mcaps:
-        sys.exit('Não há *_eskf3d.mcap em Dados_recolhidos (correr primeiro o Interpretação_dados.py)')
+        sys.exit('Não há *_eskf3d.mcap em data/Dados_recolhidos (correr primeiro o Interpretação_dados.py)')
     return mcaps[-1]
 
 

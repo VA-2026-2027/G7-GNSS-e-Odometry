@@ -3,7 +3,7 @@
 Trajetória do Atlascar2 estimada pelo nosso filtro **ESKF 3D**, que junta o GNSS/INS NovAtel SPAN-IGM-A1, o odómetro de roda e o ângulo das rodas lido no barramento CAN.
 
 <p align="center">
-  <img src="media/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
+  <img src="outros/media/eskf3d_animado.gif" alt="Trajetória do ESKF 3D animada sobre o campus de Santiago" width="480">
   <br><em>Sessão de 26/11/2026 (20 min, 5,9 km). A laranja: parque subterrâneo, sem GNSS.</em>
 </p>
 
@@ -61,22 +61,22 @@ pip install mcap mcap-ros2-support numpy matplotlib pillow
 **2. Juntar as partes do bag numa só.** No GitHub, a gravação está dividida em 2 ficheiros de < 100 MB (`data/g07_..._exterior2/`). O script de processamento lê um único ficheiro, por isso junta-se primeiro:
 
 ```bash
-cd Código
-python Juntar_mcap.py ../data/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2
+cd outros/Código
+python Juntar_mcap.py ../../data/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2
 ```
 
-Cria `Dados_recolhidos/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap`. Se já tens o `.mcap` gravado no carro, inteiro, basta copiá-lo para `Dados_recolhidos/` e saltar este passo.
+Cria `data/Dados_recolhidos/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap`. Se já tens o `.mcap` gravado no carro, inteiro, basta copiá-lo para `data/Dados_recolhidos/` e saltar este passo.
 
 **3. Correr o processamento:**
 
 ```bash
-python Interpretação_dados.py ../Dados_recolhidos/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap
+python Interpretação_dados.py ../../data/Dados_recolhidos/g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2_0.mcap
 ```
 
 O script lista os tópicos do ficheiro, calcula o ESKF 3D (e as outras soluções, para comparar), mostra os erros na consola e abre os gráficos. Demora poucos minutos. Ao lado do ficheiro lido fica:
 
 ```
-Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap      ->  tópico /localizacao/eskf3d
+data/Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap ->  tópico /localizacao/eskf3d
 ```
 
 **4. Ver no Foxglove:** arrastar o `.mcap` da recolha e o `_eskf3d.mcap` juntos para o [Foxglove](https://app.foxglove.dev). Depois, no painel **Map**, ativar o tópico `/localizacao/eskf3d`. Os tempos são os mesmos nos dois ficheiros, por isso a trajetória fica sincronizada com os sensores.
@@ -84,10 +84,10 @@ Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap      ->  tópico /localizacao/e
 **5. (Opcional) Gerar o GIF acima:**
 
 ```bash
-python Animar_eskf3d.py      # -> media/eskf3d_animado.gif (descarrega a imagem de satélite: precisa de internet)
+python Animar_eskf3d.py      # -> outros/media/eskf3d_animado.gif (descarrega a imagem de satélite: precisa de internet)
 ```
 
-O `_eskf3d.mcap` desta sessão já está gerado em `Dados_recolhidos/`, e pode abrir-se diretamente no Foxglove.
+O `_eskf3d.mcap` desta sessão já está gerado em `data/Dados_recolhidos/`, e pode abrir-se diretamente no Foxglove.
 
 ## Em tempo real (no carro)
 
@@ -100,7 +100,7 @@ O nó recebe os mesmos tópicos da tabela acima, à medida que chegam, e publica
 | `/localizacao/eskf3d` | `sensor_msgs/NavSatFix` | O mesmo do `_eskf3d.mcap`: posição do carro + incerteza |
 | `/localizacao/eskf3d/odom` | `nav_msgs/Odometry` | Posição local (origem no 1.º fix), atitude roll/pitch/yaw e velocidade |
 
-**No carro** (Linux, ver [docs/aula10.md](docs/aula10.md)):
+**No carro** (Linux, ver [outros/docs/aula10.md](outros/docs/aula10.md)):
 
 ```bash
 docker compose build                                                  # depois de cada alteração em src/
@@ -116,9 +116,9 @@ docker compose logs -f localizacao                                    # (outro t
 
 1. **Sem Docker** (Windows ou Linux): o mesmo código do nó, alimentado mensagem a mensagem a partir do MCAP gravado:
    ```bash
-   cd Código
-   python Simular_tempo_real.py ../Dados_recolhidos/g07_..._exterior2_0.mcap       # -> ..._eskf3d_tempo_real.mcap
-   python Comparar_eskf3d.py ../Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap ../Dados_recolhidos/g07_..._exterior2_0_eskf3d_tempo_real.mcap
+   cd outros/Código
+   python Simular_tempo_real.py ../../data/Dados_recolhidos/g07_..._exterior2_0.mcap       # -> ..._eskf3d_tempo_real.mcap
+   python Comparar_eskf3d.py ../../data/Dados_recolhidos/g07_..._exterior2_0_eskf3d.mcap ../../data/Dados_recolhidos/g07_..._exterior2_0_eskf3d_tempo_real.mcap
    ```
 2. **Com Docker, a reproduzir o bag** (como se fosse no carro): no `.env`, `BAG=g07_gnss-ins-can-encoder-resultados_20261126_154724_exterior2`, e depois `docker compose --profile reproduzir --profile foxglove up`. O reprodutor está em `--loop`: a cada volta do bag o filtro recomeça.
 
@@ -133,4 +133,32 @@ Na volta de 26/11, simulada com o passo 1:
 
 ---
 
-Aquisição de dados no carro (Docker, driver NovAtel, CAN, encoder) e exercícios da aula 10: ver [docs/aula10.md](docs/aula10.md).
+Aquisição de dados no carro (Docker, driver NovAtel, CAN, encoder) e exercícios da aula 10: ver [outros/docs/aula10.md](outros/docs/aula10.md).
+
+## Organização do repositório
+
+Segue a estrutura do projeto-modelo da cadeira; o que não faz parte dela está em `outros/`.
+
+```
+VA_TPratico/
+├── Dockerfile               receita da imagem (ROS 2 Jazzy + driver NovAtel + CAN + Foxglove)
+├── compose.yaml             serviços: driver, can, encoder, localizacao (ESKF 3D), gravador, foxglove, rviz, …
+├── compose.windows.yaml     o mesmo, para Windows (Docker Desktop)
+├── ler_bag.py               leitura off-line do MCAP, sem ROS
+├── .gitattributes           fim de linha LF
+├── .devcontainer/           abrir o projeto no contentor com o VS Code
+├── data/                    bags gravados (volume /data); data/Dados_recolhidos/: bag inteiro + trajetórias exportadas
+├── src/
+│   ├── va_g07/              pacote ROS 2 do grupo: ESKF 3D (eskf3d.py, eskf3d_no.py), rota, perceção do modelo
+│   └── va_planeamento/      pacote comum: grelha local + A*
+└── outros/
+    ├── Código/              processamento offline (Interpretação_dados.py, Simular_tempo_real.py, …)
+    ├── docker/              scripts que correm dentro do contentor (copiados pelo Dockerfile)
+    ├── docs/                aula10.md (aquisição no carro e exercícios)
+    ├── Documentação_VA_Prático/, documentos/, *.pdf   relatório, guias, datasheets, teses
+    ├── media/               GIF do README
+    ├── tools/               figura_bag.py, estudo_astar.py, renomear_grupo.sh
+    └── ler_bag.sh, ler_can.py, ler_can.sh
+```
+
+Na raiz ficam também `.env` (configuração lida pelo compose), `.gitignore`, `.dockerignore`, `.github/` (CI) e este README: precisam de estar na raiz para funcionar.

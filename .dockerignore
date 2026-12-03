@@ -3,5 +3,6 @@ build
 install
 log
 data
-docs
-documentos
+# outros/: documentação, scripts offline e media; só outros/docker/ entra na imagem
+outros
+!outros/docker

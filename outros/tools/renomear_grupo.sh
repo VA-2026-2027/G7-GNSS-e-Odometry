@@ -1,11 +1,11 @@
 #!/bin/bash
 # Renomeia o template do grupo 00 para o vosso grupo.
-#   bash tools/renomear_grupo.sh g05
+#   bash outros/tools/renomear_grupo.sh g05
 # Muda: pasta e pacote va_g00 -> va_g05, GRUPO no .env, nomes nos compose e no README.
 set -e
 novo="$1"
 if [[ ! "$novo" =~ ^g[0-9]{2}$ ]]; then
-    echo "uso: bash tools/renomear_grupo.sh gNN   (p. ex. g05)"; exit 1
+    echo "uso: bash outros/tools/renomear_grupo.sh gNN   (p. ex. g05)"; exit 1
 fi
 cd "$(dirname "$0")/.."
 [ -d src/va_g00 ] || { echo "src/va_g00 não existe (já foi renomeado?)"; exit 1; }

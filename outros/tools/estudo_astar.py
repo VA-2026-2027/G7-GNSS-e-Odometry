@@ -9,7 +9,7 @@ e mostra-se a mediana de nós expandidos, tempo e desvio, e a % de cada estado.
     docker compose exec planeador bash                       #  ros2 param set /fake_scan cenario bloqueio)
     ros2 bag record -s mcap -o /data/g07_ex5 /g07/grelha_local      # ~30 s, Ctrl+C
     exit
-    docker compose run --rm -v ./tools:/tools planeador python3 /tools/estudo_astar.py /data/g07_ex5
+    docker compose run --rm -v ./outros/tools:/tools planeador python3 /tools/estudo_astar.py /data/g07_ex5
 """
 import argparse
 import statistics as st

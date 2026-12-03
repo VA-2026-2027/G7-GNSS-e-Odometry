@@ -27,7 +27,7 @@ COPY src/ src/
 RUN source /opt/ros/jazzy/setup.bash && colcon build
 
 # Scripts do projeto (fim de linha LF garantido mesmo se vierem do Windows)
-COPY docker/ /usr/local/bin/
+COPY outros/docker/ /usr/local/bin/
 RUN sed -i 's/\r$//' /usr/local/bin/*.sh /usr/local/bin/*.py \
     && chmod +x /usr/local/bin/*.sh /usr/local/bin/*.py \
     && echo 'source /opt/ros/jazzy/setup.bash' >> /root/.bashrc \

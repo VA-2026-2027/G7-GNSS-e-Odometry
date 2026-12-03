@@ -1,10 +1,10 @@
 """Figuras para o relatório e para a apresentação, a partir de um bag (sem ROS).
 
     pip install mcap mcap-ros2-support matplotlib numpy pillow
-    python tools/figura_bag.py data/<pasta_do_bag> --grupo g00
-    python tools/figura_bag.py data/<pasta_do_bag> --grupo g00 --gif docs/img/demo.gif
+    python outros/tools/figura_bag.py data/<pasta_do_bag> --grupo g00
+    python outros/tools/figura_bag.py data/<pasta_do_bag> --grupo g00 --gif outros/docs/img/demo.gif
 
-Gera em docs/img/:
+Gera em outros/docs/img/:
   <bag>_instantes.png   grelha + zona proibida + caminho + objetivo em 3 instantes
   <bag>_estado.png      estado do planeador e desvio lateral ao longo do tempo
   (opcional) GIF animado com a sequência completa
@@ -105,7 +105,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('bag', type=Path)
     ap.add_argument('--grupo', default='g00')
-    ap.add_argument('--saida', type=Path, default=Path('docs/img'))
+    ap.add_argument('--saida', type=Path, default=Path('outros/docs/img'))
     ap.add_argument('--gif', type=Path, help='ficheiro GIF a criar (opcional)')
     ap.add_argument('--objetivo', type=float, nargs=2, default=[25.0, 0.0], metavar=('X', 'Y'),
                     help='objetivo local (m) se o bag não tiver /gNN/objetivo; '

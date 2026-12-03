@@ -1,4 +1,16 @@
-"""Interpretação off-line do MCAP gravado no carro (sem ROS): localização por odómetro + CAN, GNSS e Kalman.
+"""=====================================  ESKF 2D  =====================================
+Versão com o ESKF 2D (planar). O script principal, Interpretação_dados.py, usa o ESKF 3D (a nossa solução);
+este ficheiro fica à parte para comparar o ESKF 2D com o EKF e com a referência NovAtel.
+
+ESKF 2D (filtro_eskf): estado [x, y, vx, vy, ψ, b_ω, b_a, k] - só rumo (yaw), SEM roll/pitch, por isso NÃO
+compensa a gravidade: nas rampas (cave) a gravidade g·sin(pitch) vaza para a aceleração "da frente" e a
+estimativa deriva. Duas variantes da orientação do odómetro, exportadas para o Foxglove:
+  /localizacao/eskf_can  = (odómetro+CAN)+GNSS+IMU   -> <nome>_eskf_can.mcap
+  /localizacao/eskf_giro = odómetro+GNSS+IMU (giro)  -> <nome>_eskf_giro.mcap
+Só estes dois MCAP são gerados aqui; os outros (_odometro, _kalman_*, _eskf3d, _inspva) vêm do script principal.
+=======================================================================================
+
+Interpretação off-line do MCAP gravado no carro (sem ROS): localização por odómetro + CAN, GNSS e Kalman.
 pip install mcap mcap-ros2-support matplotlib numpy
 
 Usa SÓ o que o carro grava (o mesmo que o gerar_dados.py simula):
@@ -11,43 +23,40 @@ Não há ground truth: a qualidade avalia-se pela incerteza do Kalman e pelas in
 
 ANTES DO 1.º MCAP REAL: o programa começa por listar os tópicos e tipos do ficheiro. Confirma os nomes em
 TOPICO_*, as unidades / campos nas funções ler_* (secção "ADAPTAÇÃO AO CARRO") e as medidas do carro
-(WHEEL_BASE, POS_IMU, POS_ANTENA, RELACAO_DIRECAO; as posições lêem-se do /tf_static quando existe).
+(WHEEL_BASE, RELACAO_DIRECAO).
 
 PONTO DE REFERÊNCIA: base_link = centro do veículo (centro do retângulo das 4 rodas, 10 cm acima dos eixos).
-O SPAN está configurado (SETINSOFFSET) para dar a posição do INS nesse ponto: o INSPVA e o /fix referem-se ao
-base_link (e não à antena). Todas as trajetórias são calculadas, desenhadas e comparadas no base_link.
+O SPAN está configurado (SETINSOFFSET, tese de P. Bouça Nova, Tabela 3.3; igual ao /tf_static) para dar a
+posição do INS nesse ponto: o INSPVA/INSPVAX e o /fix referem-se ao base_link (e não à antena). Todas as
+trajetórias são calculadas, desenhadas e comparadas no base_link.
 
 Cada gráfico abre numa janela própria (roda do rato = zoom):
-Janela 1: comparação das 6 trajetórias no mapa (x = Este, y = Norte, no base_link): EKF odómetro +
-          giroscópio, EKF odómetro + CAN, ESKF 3D, odómetro + CAN, odómetro + giroscópio e INSPVA. O /fix não
-          entra: com o INS alinhado é a própria posição do INSPVA (o driver copia-a), seria a referência repetida.
-Janelas 2 e 3: acelerómetro e giroscópio do SPAN.
-Janela 4: ESKF 3D (a nossa solução) vs INSPVA (NovAtel) no mapa.
-Janela 5: atitude do ESKF 3D (roll/pitch/yaw) vs INSPVA.
-Janela 6: erro das 6 soluções (EKF giroscópio, EKF CAN, ESKF 3D, odómetro + CAN, odómetro + giroscópio e
-          INSPVA) ao longo do tempo. Referência = INSPVA; o erro do próprio INSPVA é o σ do INSPVAX e o das
-          outras 5 é o PESSIMISTA: distância ao INSPVA + σ do INSPVAX nesse instante (pior caso, o erro do
-          INSPVA a apontar para o lado contrário ao da solução).
-Janela 7: tabela com o RMS, a mediana e o máximo do erro de cada uma das 6 soluções (os da janela 6).
-Janela 8: tabela com o erro de cada uma das 6 soluções no ponto final do percurso.
-Na consola: inovações do EKF e erro (RMS/mediana/máx) de cada solução face ao INSPVAX com o INS alinhado.
+Janela 1: trajetória GNSS em lat/lon (interrompida nas falhas de GNSS).
+Janela 2: sobreposição em metros (x = Este, y = Norte): integração da velocidade GNSS, odómetro + CAN,
+          navegação inercial (IMU) e filtro de Kalman.
+Janelas 3 e 4: acelerómetro e giroscópio do SPAN.
+Janela 5: inovações do Kalman (GNSS - previsão) com o intervalo ±3σ esperado -> verifica se o filtro está
+          bem afinado (sem ground truth, é a forma de validar com dados reais).
+Janela 6: incerteza do Kalman, offset do ângulo da roda e escala do odómetro estimados.
+Janela 7: localização final - odómetro + CAN, filtro de Kalman e ESKF 2D.
+Janela 8: comparação das soluções com a referência NovAtel (INSPVAX): erro horizontal PESSIMISTA ao longo do
+          tempo (desvio ao INSPVAX + σ do INSPVAX nesse instante, o pior caso) e RMS/mediana/máx por solução;
+          a zona cinzenta é o σ da própria referência.
+Janela 9: as duas variantes do EKF - rotação pelo CAN (volante) vs pelo giroscópio (IMU). Cada uma é
+          exportada para o Foxglove: /localizacao/kalman_can (<nome>_kalman_can.mcap) e
+          /localizacao/kalman_giro (<nome>_kalman_giro.mcap).
+Janela 10: as duas variantes do ESKF 2D - orientação do odómetro pelo CAN vs pelo giroscópio.
+Nas janelas 2 e 7 a 10 o /fix não é desenhado nem comparado: com o INS alinhado o driver publica nele a posição
+do INSPVA (GNSS+INS), ou seja, seria a própria referência. Continua a ser a medição de posição dos filtros.
 
-Ficheiros MCAP gerados ao lado do original (todos para arrastar para o Foxglove com o ficheiro de leitura):
-  _odometro (dead reckoning odómetro + CAN), _odometro_giro (dead reckoning odómetro + giroscópio), _kalman_can / _kalman_giro (EKF), _eskf3d (ESKF 3D).
-  A rota do INS da NovAtel (_inspva.mcap, todas as mensagens do /novatel/oem7/inspva) gera-se com o script
-  à parte Exportar_inspva.py.
-
-A NOSSA SOLUÇÃO é o ESKF 3D (filtro de erro-estado GNSS/INS, filtro_eskf_3d), ao estilo do INSPVA: previsão
-strapdown com a IMU em bruto (200 Hz, atitude 3D roll/pitch/yaw do giroscópio, gravidade compensada) e correções
-com a posição GNSS 3D (/fix), a velocidade GNSS 3D (/bestvel), o odómetro (longitudinal + não-holonómica), o CAN
-(taxa de guinada) e o nivelamento pelo acelerómetro. Exporta-se em /localizacao/eskf3d (<nome>_eskf3d.mcap).
-O ESKF 2D (planar, sem compensação da gravidade) está num script à parte: Interpretação_dados_ESKF2D.py.
-A solução INS/SPAN da NovAtel (/novatel/oem7/inspva e /novatel/oem7/inspvax com σ) serve de referência.
+O ESKF 2D (filtro_eskf) funde a IMU em bruto (200 Hz, previsão) com a posição GNSS (/fix), a velocidade+rumo
+GNSS (/bestvel) e o odómetro (restrição longitudinal + não-holonómica). A solução INS/SPAN da NovAtel
+(/novatel/oem7/odom em UTM e /novatel/oem7/inspvax com σ) serve de referência - é o melhor do ficheiro.
 
 Orientação: a ROTAÇÃO do trajeto vem do ângulo da roda (CAN bus, modelo bicicleta dθ = ds·tan(δ)/L).
 O CAN só dá variações de rumo; o rumo ABSOLUTO vem do INS (SPAN), a partir do momento em que este alinha.
 O GNSS não orienta a odometria (só em último recurso, se o ficheiro não tiver orientação do INS).
-Todas as trajetórias em metros são desenhadas no ponto da ANTENA GNSS, para serem comparáveis com o GNSS.
+Todas as trajetórias em metros são desenhadas no base_link (centro do veículo), o ponto do /fix e do INSPVA.
 """
 import math
 import sys
@@ -60,11 +69,6 @@ from mcap.reader import make_reader
 from mcap_ros2.reader import read_ros2_messages
 from mcap_ros2.writer import Writer
 
-# O ESKF 3D (filtro e parâmetros E3D_*) está em src/va_g07/va_g07/eskf3d.py, partilhado com o nó ROS 2 de tempo
-# real (eskf3d_no). Só usa numpy: importa-se daqui sem ROS (as pastas Código/ e src/ têm de estar lado a lado).
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src' / 'va_g07'))
-from va_g07.eskf3d import Eskf3D, inclinacao_de_acel  # noqa: E402
-
 # ##########################################################################################
 #                                 ADAPTAÇÃO AO CARRO
 # ##########################################################################################
@@ -76,7 +80,7 @@ TOPICO_GNSS_VEL = '/novatel/oem7/bestvel'       # NovAtel: BESTVEL (velocidade h
 TOPICO_IMU = '/novatel/oem7/rawimusx'           # NovAtel SPAN: RAWIMUSX (IMU em bruto, contagens, 200 Hz)
 TOPICO_INS = '/novatel/oem7/inspva'             # NovAtel SPAN: INSPVA (posição, velocidade e atitude do INS)
 TOPICO_INS_DESVIO = '/novatel/oem7/inspvax'     # NovAtel SPAN: INSPVAX (posição + desvios-padrão do INS, 1 Hz)
-TOPICO_TF = '/tf_static'                        # posições fixas dos sensores no carro (base_link -> imu_link / gps)
+TOPICO_ODOM = '/novatel/oem7/odom'              # NovAtel SPAN: nav_msgs/Odometry (solução INS em UTM), referência
 
 # --------------------------------- IMU (SPAN-IGM-A1) --------------------------------------
 # ADIS16488: o RAWIMUSX dá incrementos por amostra (acel 200/2^31 m/s, giro 720/2^31 graus) a 200 Hz.
@@ -84,35 +88,29 @@ IMU_TAXA = 200.0                                           # Hz
 IMU_ESCALA_ACEL = 200 / 2 ** 31 * IMU_TAXA                 # contagem -> m/s²
 IMU_ESCALA_GIRO = math.radians(720 / 2 ** 31) * IMU_TAXA   # contagem -> rad/s
 # Eixos do VEÍCULO (x frente, y esquerda, z cima) a partir dos eixos do IMU: {eixo do veículo: (eixo do IMU, sinal)}
-#  - cima = -x do IMU: gravidade em -x com o carro parado (SETIMUORIENTATION 2 = X do IMU para baixo)
-#  - frente = -y do IMU (correlação com dv/dt do GNSS), esquerda = +z do IMU (correlação com v·ω, centrípeta)
-# verificar_eixos_imu() confirma-o em cada ficheiro e avisa se a correlação não for claramente positiva.
+#  - cima = -x do IMU: medido com o carro parado (gravidade em -x; SETIMUORIENTATION 2 = X do IMU para baixo)
+#  - frente/esquerda: POR CONFIRMAR na 1.ª volta. O programa compara com o GNSS e o INS e avisa se estiver errado.
+# Validado com os dados (correlação com o GNSS): frente = -y bruto (vs dv/dt), esquerda = +z bruto (vs v·ω,
+# aceleração centrípeta), cima = -x bruto (giro vs rumo). O mapeamento anterior ('y',+1)/('z',-1) tinha x e y
+# com o sinal trocado (IMU rodado 180º em z), o que estragava o roll/pitch do ESKF 3D e o ESKF 2D.
 EIXOS_IMU = {'x': ('y', -1), 'y': ('z', +1), 'z': ('x', -1)}
 # InertialSolutionStatus aceites: 3 = INS_SOLUTION_GOOD, 7 = INS_ALIGNMENT_COMPLETE (já alinhado, ainda a
 # convergir; o SPAN pode ficar aqui bastante tempo). Em ambos o rumo só é usado se o σ do INSPVAX for
 # menor que SIGMA_RUMO_INS_MAX.
 INS_ESTADOS_VALIDOS = (3, 7)
-# Estados do INS cuja POSIÇÃO serve de referência na comparação das 6 soluções (janelas 6 e 7): inclui o 6
-# (INS_SOLUTION_FREE, sem GNSS, ex. na cave) - aí o INSPVA deriva, mas o σ do INSPVAX cresce e mostra-o.
-INS_ESTADOS_POSICAO = (3, 6, 7)
 
 # ------------------------------------- veículo --------------------------------------------
 WHEEL_BASE = 2.7              # distância entre eixos (m)
-# Posições dos sensores em relação ao base_link (m: x frente, y esquerda, z cima). O base_link é o centro do veículo
-# (centro do retângulo das 4 rodas, 10 cm acima da altura dos eixos). Valores da configuração do SPAN (tese de
-# P. Bouça Nova, Tabela 3.3: SETIMUTOANTOFFSET -0.80 -0.30 0.50 e SETINSOFFSET 0.5 -1.3 0.5, nos eixos do IMU) e
-# iguais aos do /tf_static gravado; se o ficheiro tiver /tf_static, usam-se os valores lidos dele.
-FRAME_BASE, FRAME_IMU, FRAME_ANTENA = 'base_link', 'imu_link', 'gps'
-POS_IMU = (-1.3, -0.5, 0.5)       # IMU do SPAN: 1,3 m atrás do centro, 0,5 m à direita, 0,5 m acima
-POS_ANTENA = (-1.0, 0.0, 1.3)     # antena GNSS: 1,0 m atrás do centro, ao meio, 1,3 m acima (só informativo:
-                                  # o SPAN já dá a posição no base_link, SETINSOFFSET)
+# base_link (centro do veículo, ponto do /fix e do INSPVA) em relação ao centro do eixo traseiro (ponto do modelo
+# bicicleta e do estado dos filtros): meia distância entre eixos à frente, ao meio (m: x frente, y esquerda)
+BRACO_BASE = (WHEEL_BASE / 2, 0.0)
 # --- Odómetro por encoder (RI32-0/1000ER.14KB: 1000 PPR, 3 canais, ~0,0017 m/pulso) -------
 # O /encoder/posicao dá uma CONTAGEM ACUMULADA (Int64); a velocidade obtém-se por Δcontagem/Δt.
 # ENC_M_POR_CONTAGEM: metros percorridos por cada unidade da contagem publicada.
 #   - Folha do encoder (1 pulso): 0,0017 m. Mas a contagem publicada parece estar em quadratura (×4),
 #     e a calibração contra o GNSS desta volta (12,1 M contagens / 5896 m) dá ≈ 0,000486 m/contagem.
 #   - Usa-se o valor calibrado; o fator de escala do EKF (k, raio real das rodas) afina o resto.
-#   - CONFIRMAR NO CARRO (ver Valores_a_confirmar_no_carro.pdf).
+#   - CONFIRMAR NO CARRO (ver outros/Valores_a_confirmar_no_carro.pdf).
 ENC_M_POR_CONTAGEM = 0.000486
 ENC_VEL_MAX = 30.0            # m/s: saltos que dão velocidade acima disto são glitches e rejeitam-se
 ENC_DT_MIN = 1e-3            # s: Δt mínimo entre amostras do encoder para calcular velocidade
@@ -171,40 +169,56 @@ EKF_REABRIR_P_M = 5.0      # ao voltar a aceitar o GNSS depois dessa rejeição 
                             # posição sobe para pelo menos isto (m) e a do rumo para 10º: sem isto o ganho de
                             # Kalman fica ~0 (P colapsado) e o filtro não consegue voltar para o GNSS
 
-# ----------------------- ESKF 3D (GNSS/INS loosely-coupled, estilo INSPVA) -----------------------
-# A "nossa solução". Filtro de erro-estado 3D: atitude completa (roll/pitch/yaw) do giroscópio, COM compensação
-# da gravidade (o ESKF 2D, no script Interpretação_dados_ESKF2D.py, não a tem).
-# Funde GNSS (posição+velocidade 3D) + IMU (acel+giro) + odómetro (long.+não-holonómica) + CAN (auxílio de yaw).
-# O filtro e os seus parâmetros (E3D_*) estão em src/va_g07/va_g07/eskf3d.py: valem aqui e no tempo real.
-USAR_ESKF3D = True
+# ------------------------- ESKF (error-state EKF, GNSS/INS + odómetro) -------------------------
+# ESKF 2D: filtro de erro-estado que funde TODAS as fontes - IMU (200 Hz) na previsão, e nas
+# correções a posição GNSS (/fix), a velocidade+rumo GNSS (/bestvel) e o odómetro (restrição longitudinal +
+# não-holonómica). Estado nominal: [x, y, vx, vy, ψ, b_ω, b_a, k] (posição e velocidade em metros no
+# referencial local, rumo ENU, bias do giroscópio z, bias do acelerómetro longitudinal, escala do odómetro).
+# ESKF com acelerómetro: ligado para aparecer na comparação (Janela 8) e mostrar a sua deriva na cave. A
+# localização "só IMU + GNSS" já é dada pelo INS (/inspva), mas o nosso ESKF é 2D e NÃO compensa a gravidade,
+# por isso nas rampas da cave a gravidade vaza para a aceleração "da frente" e a estimativa dispara (ao
+# contrário do SPAN, que é 3D). Mete False para não o gerar nem desenhar.
+USAR_ESKF = True
+ESKF_SIGMA_ACEL = 0.3       # ruído do acelerómetro na previsão da velocidade (m/s² por amostra, VRW do ADIS16488)
+ESKF_SIGMA_GIRO = 0.002     # ruído do giroscópio na previsão do rumo (rad/s, ARW)
+ESKF_SIGMA_BIAS_A = 1e-3    # variação do bias do acelerómetro (m/s² por √s)
+ESKF_SIGMA_BIAS_W = 1e-5    # variação do bias do giroscópio (rad/s por √s)
+ESKF_SIGMA_ESCALA = 1e-5    # variação do fator de escala do odómetro (por √s)
+ESKF_SIGMA_VEL_GNSS = 0.1   # erro da velocidade GNSS (/bestvel) usada na correção (m/s)
+ESKF_SIGMA_ODO = 0.15       # erro da velocidade longitudinal do odómetro (m/s)
+ESKF_SIGMA_NOHOLO = 0.2     # restrição não-holonómica: velocidade lateral do corpo ≈ 0 (m/s; carros derrapam um pouco)
+# Incerteza inicial: σ de x,y (m, do GNSS), vx,vy (m/s), rumo (rad), b_ω (rad/s), b_a (m/s²), escala
+ESKF_P0 = (0.3, 0.3, 1.0, 1.0, math.radians(2), 0.001, 0.1, 0.05)
+ESKF_LIMIAR_NIS = 13.8      # portão de outliers do GNSS (posição), igual ao EKF
 
-# --------------------- comparação com a solução da NovAtel (INSPVA / INSPVAX) ---------------------
+# --------------------- comparação com a solução da NovAtel (odom / INSPVAX) ---------------------
 # A solução INS/SPAN da NovAtel (tightly-coupled) é o melhor disponível no ficheiro e serve de referência:
-#   - /novatel/oem7/inspva   (posição do INS, 50 Hz)            -> trajetória de referência (janelas 1, 4, 6 e 7)
-#   - /novatel/oem7/inspvax  (posição + σ por eixo, 1 Hz)       -> erro do próprio INSPVA (σ) e erro na consola
+#   - /novatel/oem7/odom     (nav_msgs/Odometry, UTM, 50 Hz) -> trajetória contínua, alinhada ao referencial local
+#   - /novatel/oem7/inspvax  (posição + σ por eixo, 1 Hz)    -> referência do gráfico de erro, com a sua incerteza
 # A posição do INS já vem no base_link (SETINSOFFSET), o mesmo ponto das nossas trajetórias: compara-se sem mexer.
 COMPARAR_COM_NOVATEL = True
 
 # ------------------------- exportação dos resultados para o Foxglove -------------------------
-# Grava MCAP ao lado do ficheiro lido (_odometro, _kalman_can, _kalman_giro, _eskf3d), com a trajetória
+# Grava 3 MCAP ao lado do ficheiro lido: <nome>_odometro.mcap, <nome>_kalman.mcap e <nome>_eskf.mcap, com a trajetória
 # (no base_link) como sensor_msgs/NavSatFix -> aparecem no painel Map do Foxglove.
 # Abre-os juntamente com o MCAP original (arrastar os ficheiros juntos): os tempos são os mesmos.
 EXPORTAR_MCAP = True
-# ficheiros gerados (por este script, pelo Interpretação_dados_ESKF2D.py e pelo Exportar_inspva.py):
-# nunca são lidos como entrada quando se indica uma pasta
-SUFIXOS_EXPORTADOS = ('_odometro', '_odometro_giro', '_kalman_can', '_kalman_giro', '_eskf3d', '_eskf_can',
-                      '_eskf_giro', '_inspva', '_eskf3d_tempo_real')
-TOPICO_SAIDA_ODO = '/localizacao/odometro_can'      # dead reckoning: odómetro + ângulo da roda (CAN)
-TOPICO_SAIDA_ODO_GIRO = '/localizacao/odometro_giro'  # dead reckoning: odómetro + giroscópio (IMU)
+SUFIXOS_EXPORTADOS = ('_odometro', '_odometro_giro', '_kalman', '_kalman_can', '_kalman_giro', '_eskf', '_eskf_can',
+                      '_eskf_giro', '_eskf3d', '_inspva', '_eskf3d_tempo_real')   # ficheiros gerados: nunca lidos como entrada
+TOPICO_SAIDA_ODO = '/localizacao/odometro_can'
+TOPICO_SAIDA_EKF = '/localizacao/kalman'
 TOPICO_SAIDA_EKF_CAN = '/localizacao/kalman_can'    # EKF com rotação pelo ângulo do volante (CAN)
 TOPICO_SAIDA_EKF_GIRO = '/localizacao/kalman_giro'  # EKF com rotação pelo giroscópio (IMU)
-TOPICO_SAIDA_ESKF3D = '/localizacao/eskf3d'       # ESKF 3D (GNSS/INS completo, estilo INSPVA)
+TOPICO_SAIDA_ESKF = '/localizacao/eskf'           # (legado) ESKF único
+TOPICO_SAIDA_ESKF_CAN = '/localizacao/eskf_can'   # ESKF com orientação do odómetro pelo CAN (volante)
+TOPICO_SAIDA_ESKF_GIRO = '/localizacao/eskf_giro' # ESKF com orientação do odómetro pelo giroscópio (IMU)
+TOPICO_SAIDA_INS = '/localizacao/inspva'          # rota do INSPVA (filtro de Kalman do INS/SPAN) p/ o Map do Foxglove
 
 # ------------------------------------- ficheiro -------------------------------------------
 if len(sys.argv) > 1:
     bag_path = Path(sys.argv[1])
 else:
-    bag_path = Path(__file__).resolve().parent.parent / "Dados_recolhidos"
+    bag_path = Path(__file__).resolve().parents[2] / 'data' / 'Dados_recolhidos'
     print(f"Nenhum caminho indicado na linha de comandos. A utilizar o caminho predefinido: {bag_path}")
 if bag_path.is_dir():
     mcaps = sorted((p for p in bag_path.glob('*.mcap') if not p.stem.endswith(SUFIXOS_EXPORTADOS)),
@@ -221,7 +235,7 @@ ESPERADOS = {TOPICO_RODAS: 'odómetro (encoder, contagem)', TOPICO_DIRECAO: 'ân
              TOPICO_GNSS: 'GNSS NovAtel', TOPICO_GNSS_VEL: 'velocidade GNSS (opcional)',
              TOPICO_IMU: 'SPAN: IMU em bruto', TOPICO_INS: 'SPAN: atitude do INS',
              TOPICO_INS_DESVIO: 'SPAN: posição + desvios-padrão do INS (opcional)',
-             TOPICO_TF: 'posições dos sensores no carro (opcional)'}
+             TOPICO_ODOM: 'SPAN: odometria INS em UTM (referência, opcional)'}
 try:
     with open(mcap_file, 'rb') as f:
         resumo = make_reader(f).get_summary()
@@ -242,18 +256,18 @@ except Exception as e:                       # o resumo é só informativo
 
 # ----------------------------------------- leitura ----------------------------------------
 tempos_fix, latitudes, longitudes, altitudes, var_fix, status_fix = [], [], [], [], [], []
-tempos_vel, vel_e, vel_n, vel_u = [], [], [], []   # velocidade GNSS E/N/Cima (vel_u do /bestvel, para o ESKF 3D)
+tempos_vel, vel_e, vel_n, vel_u = [], [], [], []   # velocidade GNSS E/N/Cima
 tempos_rodas, cont_odo = [], []         # contagem acumulada do encoder (calcula-se vel_odo depois)
+vel_odo = []                            # velocidade do odómetro (m/s), derivada da contagem do encoder
 tempos_dir, can_delta = [], []          # ângulo da roda (rad)
 tempos_imu, acel, gyro = [], [], []     # acel = [ax, ay, az] (m/s²), gyro = [wx, wy, wz] (rad/s)
 tempos_yaw, ins_yaw = [], []            # rumo do INS (rad, ENU: 0 = Este), só quando é válido
-tempos_att, ins_roll, ins_pitch = [], [], []   # atitude do INSPVA (roll/pitch, rad) para validar o ESKF 3D
+tempos_att, ins_roll, ins_pitch = [], [], []   # atitude do INSPVA (roll/pitch, rad) (só leitura; usada no script principal)
+tempos_ins_pos, ins_lat, ins_lon = [], [], []   # posição do INSPVA (rota do filtro de Kalman do INS/SPAN)
 tempos_sig_rumo, sig_rumo = [], []      # σ do rumo do INS (rad), do INSPVAX
-# referência NovAtel: posição do INSPVAX (lat/lon + σ + rumo) quando o INS está alinhado
+# referência NovAtel: posição do INSPVAX (lat/lon + σ + rumo) quando o INS está alinhado, e odometria /odom (UTM)
 tempos_ref, ref_lat, ref_lon, ref_sig_x, ref_sig_y = [], [], [], [], []
-# referência das janelas 6 e 7: posição do INSPVA (50 Hz) e o seu erro, o σ do INSPVAX (1 Hz)
-tempos_pva, pva_lat, pva_lon = [], [], []
-tempos_pvx, pvx_sig_e, pvx_sig_n = [], [], []
+tempos_odom, odom_e, odom_n = [], [], []
 n_sem_fix = 0
 
 
@@ -279,7 +293,7 @@ try:
             tempos_fix.append(t)
             latitudes.append(msg.latitude)
             longitudes.append(msg.longitude)
-            altitudes.append(msg.altitude)            # altura (m) para a componente vertical do ESKF 3D
+            altitudes.append(msg.altitude)            # altura (m) (só usada no script principal, ESKF 3D)
             status_fix.append(msg.status.status)
             cov = msg.position_covariance
             var_fix.append(max(cov[0], cov[4]) if msg.position_covariance_type > 0 and cov[0] > 0
@@ -295,7 +309,7 @@ try:
             tempos_vel.append(t)
             vel_e.append(msg.hor_speed * math.sin(trk))
             vel_n.append(msg.hor_speed * math.cos(trk))
-            vel_u.append(msg.ver_speed)              # velocidade vertical (m/s, + cima) para o ESKF 3D
+            vel_u.append(msg.ver_speed)              # velocidade vertical (m/s, + cima) (só usada no ESKF 3D)
         elif topico == TOPICO_RODAS:
             # Encoder: guarda-se a contagem acumulada; a velocidade calcula-se depois (já ordenada no tempo)
             tempos_rodas.append(t)
@@ -311,25 +325,23 @@ try:
             acel.append(tuple(sn * bruto_a[e] * IMU_ESCALA_ACEL for e, sn in (EIXOS_IMU[k] for k in 'xyz')))
             gyro.append(tuple(sn * bruto_g[e] * IMU_ESCALA_GIRO for e, sn in (EIXOS_IMU[k] for k in 'xyz')))
         elif topico == TOPICO_INS:
+            # Rota do INS para o Foxglove: guardam-se TODAS as mensagens do /inspva (sem filtrar por status),
+            # para o export ter os mesmos pontos do nó original. Os que ainda não têm posição (INS a alinhar,
+            # lat=lon=0) ficam marcados aqui e são exportados como "sem fix" (NaN), não como (0,0) falso.
+            tempos_ins_pos.append(t)
+            ins_lat.append(msg.latitude)
+            ins_lon.append(msg.longitude)
             # Rumo do INS: só quando está GOOD/ALIGNMENT_COMPLETE (3/7); antes de alinhar não é válido
             if msg.status.status in INS_ESTADOS_VALIDOS:
                 tempos_yaw.append(t)
                 # azimute NovAtel: graus a partir do Norte, sentido horário -> rumo ENU (0 = Este, anti-horário)
                 ins_yaw.append(math.atan2(math.cos(math.radians(msg.azimuth)), math.sin(math.radians(msg.azimuth))))
-                tempos_att.append(t)                   # atitude do INS (para validar o ESKF 3D)
+                tempos_att.append(t)                   # atitude do INS
                 ins_roll.append(math.radians(msg.roll))
                 ins_pitch.append(math.radians(msg.pitch))
-            if msg.status.status in INS_ESTADOS_POSICAO and msg.latitude != 0.0:
-                tempos_pva.append(t)                   # posição do INS (referência das janelas 6 e 7)
-                pva_lat.append(msg.latitude)
-                pva_lon.append(msg.longitude)
         elif topico == TOPICO_INS_DESVIO:
             tempos_sig_rumo.append(t)
             sig_rumo.append(math.radians(msg.azimuth_stdev))
-            if msg.ins_status.status in INS_ESTADOS_POSICAO and msg.latitude != 0.0:
-                tempos_pvx.append(t)                   # erro do INSPVA = σ reportado pelo INSPVAX
-                pvx_sig_e.append(msg.longitude_stdev)
-                pvx_sig_n.append(msg.latitude_stdev)
             # posição do INS (referência) só quando está alinhado e com solução válida (lat != 0)
             if msg.ins_status.status in INS_ESTADOS_VALIDOS and msg.latitude != 0.0:
                 tempos_ref.append(t)
@@ -337,15 +349,11 @@ try:
                 ref_lon.append(msg.longitude)
                 ref_sig_x.append(msg.longitude_stdev)     # σ em Este (m)
                 ref_sig_y.append(msg.latitude_stdev)       # σ em Norte (m)
-        elif topico == TOPICO_TF:
-            # posições fixas dos sensores (base_link -> imu_link / gps): substituem os valores por omissão
-            for tr in msg.transforms:
-                if tr.header.frame_id == FRAME_BASE and tr.child_frame_id in (FRAME_IMU, FRAME_ANTENA):
-                    pos = (tr.transform.translation.x, tr.transform.translation.y, tr.transform.translation.z)
-                    if tr.child_frame_id == FRAME_IMU:
-                        POS_IMU = pos
-                    else:
-                        POS_ANTENA = pos
+        elif topico == TOPICO_ODOM:
+            # nav_msgs/Odometry da NovAtel: posição em UTM (m); alinha-se ao referencial local mais à frente
+            tempos_odom.append(t)
+            odom_e.append(msg.pose.pose.position.x)
+            odom_n.append(msg.pose.pose.position.y)
 except RecordLengthLimitExceeded as e:
     print(f"\n[ERRO] O leitor detetou um registo inválido ou corrompido no ficheiro MCAP: {e}")
     print("Sugestão: o ficheiro pode estar incompleto (gravação interrompida). Tenta 'mcap recover'.")
@@ -390,10 +398,10 @@ tempos_dir, can_delta = ordenar(tempos_dir, can_delta)
 tempos_imu, acel, gyro = ordenar(tempos_imu, acel, gyro)
 tempos_yaw, ins_yaw = ordenar(tempos_yaw, ins_yaw)
 tempos_att, ins_roll, ins_pitch = ordenar(tempos_att, ins_roll, ins_pitch)
+tempos_ins_pos, ins_lat, ins_lon = ordenar(tempos_ins_pos, ins_lat, ins_lon)
 tempos_sig_rumo, sig_rumo = ordenar(tempos_sig_rumo, sig_rumo)
 tempos_ref, ref_lat, ref_lon, ref_sig_x, ref_sig_y = ordenar(tempos_ref, ref_lat, ref_lon, ref_sig_x, ref_sig_y)
-tempos_pva, pva_lat, pva_lon = ordenar(tempos_pva, pva_lat, pva_lon)
-tempos_pvx, pvx_sig_e, pvx_sig_n = ordenar(tempos_pvx, pvx_sig_e, pvx_sig_n)
+tempos_odom, odom_e, odom_n = ordenar(tempos_odom, odom_e, odom_n)
 if len(tempos_yaw) and len(tempos_sig_rumo):
     # rumo do INS só é usado se o último σ do rumo (INSPVAX, 1 Hz) for pequeno; antes do 1.º σ não é usado
     k = np.searchsorted(tempos_sig_rumo, tempos_yaw, side='right') - 1
@@ -401,8 +409,6 @@ if len(tempos_yaw) and len(tempos_sig_rumo):
     tempos_yaw, ins_yaw = tempos_yaw[fiavel], ins_yaw[fiavel]
 
 print('Leitura concluída:')
-print(f' - Posições no carro (em relação ao {FRAME_BASE}, x frente, y esquerda, z cima): IMU {POS_IMU} m, '
-      f'antena {POS_ANTENA} m; o /fix e o INSPVA referem-se ao {FRAME_BASE}')
 print(f' - GNSS ({TOPICO_GNSS}): {len(latitudes)} posições válidas, {n_sem_fix} sem solução (NO_FIX), '
       f'{n_fix_ins} descartadas por σ > {SIGMA_MAX_FIX:g} m (só INS, sem satélites)')
 if len(status_fix):
@@ -416,7 +422,7 @@ print(f' - Ângulo da roda ({TOPICO_DIRECAO}): {len(can_delta)}')
 print(f' - IMU ({TOPICO_IMU}): {len(acel)}')
 print(f' - Orientação válida do INS ({TOPICO_INS}): {len(ins_yaw)}')
 print(f' - Referência INS NovAtel ({TOPICO_INS_DESVIO}): {len(tempos_ref)} posições válidas; '
-      f'INSPVA com posição: {len(tempos_pva)}')
+      f'odometria ({TOPICO_ODOM}): {len(tempos_odom)}')
 if len(acel):
     print(f'      IMU médio (eixos do veículo): acel {np.round(acel.mean(0), 2)} m/s² '
           f'(parado: ~[0, 0, 9.8]), giro {np.round(np.degrees(gyro.mean(0)), 3)} °/s')
@@ -457,21 +463,28 @@ def latlon_para_local(lat, lon, lat0, lon0):
     return x, y
 
 
-def braco_base():
-    """base_link em relação ao centro do eixo traseiro (ponto do modelo bicicleta dos EKF): o base_link é o centro
-    do retângulo das 4 rodas, portanto meia distância entre eixos à frente do eixo traseiro, ao meio."""
-    return WHEEL_BASE / 2, 0.0
-
-
 def na_base(x, y, th):
     """Posição do base_link (centro do veículo, ponto do /fix e do INSPVA) a partir da pose do eixo traseiro."""
-    a, b = braco_base()
+    a, b = BRACO_BASE
     return x + a * np.cos(th) - b * np.sin(th), y + a * np.sin(th) + b * np.cos(th)
 
 
 def media_angular(a):
     a = np.asarray(a)
     return math.atan2(np.mean(np.sin(a)), np.mean(np.cos(a)))
+
+
+def alinhar_rigido(origem, destino):
+    """Transformação rígida 2D (rotação + translação, escala ≈ 1) que leva os pontos `origem` (N×2) para
+    `destino` (N×2), por mínimos quadrados (Procrustes). Usada para pôr a odometria /odom (em UTM) no
+    referencial local do GNSS: a diferença é apenas a convergência de meridiano (rotação) e a origem."""
+    origem, destino = np.asarray(origem, float), np.asarray(destino, float)
+    mu_o, mu_d = origem.mean(0), destino.mean(0)
+    H = (origem - mu_o).T @ (destino - mu_d)
+    U, _, Vt = np.linalg.svd(H)
+    d = np.sign(np.linalg.det(Vt.T @ U.T))
+    R = Vt.T @ np.diag([1.0, d]) @ U.T
+    return lambda p: (np.asarray(p, float) - mu_o) @ R.T + mu_d
 
 
 def rumo_inicial(x, y, dist=DIST_RUMO_INICIAL):
@@ -507,13 +520,13 @@ def filtro_kalman(t, v, u, t_gps, gx, gy, var_gps, th0, modo='can'):
         y' = y + k·v·sin(θ)·dt      u = ângulo da roda δ (CAN)          ω = k·v·tan(δ - b)/L   [modo 'can']
         θ' = θ + ω·dt               u = velocidade angular do giroscópio ω = u - b             [modo 'giro']
         b' = b,  k' = k             P' = F·P·Fᵀ + Q
-    Correção (cada posição z do /fix, que é a do base_link, a (a, c) = braco_base() do eixo traseiro):
+    Correção (cada posição z do /fix, que é a do base_link, a BRACO_BASE = (a, c) do eixo traseiro):
         h(X) = [x + a·cosθ - c·sinθ,  y + a·sinθ + c·cosθ]
         inovação = z - h(X)         S = H·P·Hᵀ + R  (R = covariância do /fix)      K = P·Hᵀ·S⁻¹
         X = X + K·inovação          P = (I - K·H)·P
         NIS = inovaçãoᵀ·S⁻¹·inovação; se > EKF_LIMIAR_NIS a posição é rejeitada (outlier / multipath)
     Começa no 1.º GNSS (posição) com o rumo th0. Devolve tempos, estados, desvios-padrão e as inovações."""
-    a, c = braco_base()
+    a, c = BRACO_BASE
     X = np.array([gx[0] - a * math.cos(th0) + c * math.sin(th0),
                   gy[0] - a * math.sin(th0) - c * math.cos(th0), th0, 0.0, 1.0])
     P = np.diag(np.square(EKF_P0))
@@ -602,31 +615,78 @@ def filtro_kalman(t, v, u, t_gps, gx, gy, var_gps, th0, modo='can'):
     return np.asarray(tempos), np.asarray(estados), np.asarray(sigmas), inovacoes
 
 
-# ================================ ESKF 3D (GNSS/INS, estilo INSPVA) ================================
-# O filtro (classe Eskf3D) está em src/va_g07/va_g07/eskf3d.py, partilhado com o nó de tempo real. Aqui só se
-# inicializa e se lhe entregam as medições gravadas, por ordem de tempo.
-def filtro_eskf_3d(t_imu, a_imu, g_imu, t_fix, gx, gy, gz, var_fix,
-                   t_vel, ve, vn, vu, t_odo, v_odo, th0, delta_odo=None):
-    """ESKF 3D loosely-coupled GNSS/INS (estilo INSPVA). Estado nominal: p(3), v(3), q(quaternião), b_a(3),
-    b_g(3), k. Erro-estado de 16: [δp, δv, δθ, δb_a, δb_g, δk]. Previsão strapdown com a IMU (compensa a
-    gravidade); correções: posição 3D do /fix (no base_link), velocidade GNSS 3D, odómetro (long. k·v_odo +
-    não-holonómica lateral e vertical, no centro do eixo traseiro) e auxílio do CAN (taxa de guinada). O estado p
-    é a posição do IMU. Devolve dict com tempos, trajetória no base_link (E,N), σ, atitude (roll/pitch/yaw), escala
-    do odómetro e inovações do GNSS."""
-    filtro = Eskf3D(POS_IMU, WHEEL_BASE, EKF_REJEICAO_MAX_S, EKF_REABRIR_P_M)
-    # ---- inicialização no 1.º fix ----
-    jan0 = t_imu < t_imu[0] + 1.0                                # 1.º segundo (carro ~parado no arranque)
-    a0 = a_imu[jan0, :3].mean(0) if jan0.any() else a_imu[0, :3]
-    roll0, pitch0 = inclinacao_de_acel(a0)                       # inclinação a partir da gravidade medida
-    if len(t_vel):
-        j = int(np.searchsorted(t_vel, t_fix[0]))
-        j = min(max(j, 0), len(t_vel) - 1)
-        v0 = np.array([ve[j], vn[j], vu[j]])
-    else:
-        v0 = np.zeros(3)
-    filtro.iniciar(t_fix[0], (gx[0], gy[0], gz[0]), var_fix[0], roll0, pitch0, th0, v0, a_imu[0, :3], g_imu[0, :3])
+def filtro_eskf(t_imu, a_imu, g_imu, t_fix, gx, gy, var_fix, t_vel, ve, vn,
+                t_odo, v_odo, th0, v0=0.0, fonte_rumo='giro', delta_imu=None):
+    """ESKF (error-state EKF) planar que funde IMU + GNSS (posição e velocidade) + odómetro.
 
-    # linha temporal única (0=IMU, 1=GNSS pos, 2=GNSS vel, 3=odómetro)
+    A ORIENTAÇÃO (taxa de rotação da previsão) vem de uma de duas fontes, escolhida por `fonte_rumo`:
+      'giro': ω = giroscópio z do IMU (menos b_ω).         -> ESKF com odómetro + GNSS + IMU
+      'can' : ω = v·tan(δ)/L (modelo bicicleta, δ do CAN). -> ESKF com (odómetro+CAN) + GNSS + IMU
+            (nesta variante `delta_imu` traz o ângulo do volante nos instantes do IMU; b_ω é o offset do volante.)
+
+    Estado nominal X = [x, y, vx, vy, θ, b_ω, b_a, k] (posição e velocidade em metros no referencial local,
+    rumo ENU, b_ω = bias do giroscópio / offset do volante, b_a = bias do acelerómetro, k = escala do odómetro).
+    Previsão (a cada amostra do IMU, 200 Hz), com a = [ax, ay] (corpo):
+        â = [ax - b_a, ay]            a_nav = C(θ)·â            C(θ) = [[c,-s],[s,c]]
+        p' = p + v·dt + ½·a_nav·dt²   v' = v + a_nav·dt         θ' = θ + (ω - b_ω)·dt
+        erro-estado: δṗ=δv, δv̇ = s·δθ - C[:,0]·δb_a, δθ̇ = -δb_ω   (s = C·J·â, J=[[0,-1],[1,0]])
+    Correções:
+        Posição do /fix (no base_link):  h = p + C(θ)·l ,  R = σ_fix²I ,  portão NIS (outliers)
+        GNSS velocidade (/bestvel):      h = v ,           R = σ_vel²I
+        Odómetro longitudinal:           h = (Cᵀv)_x - k·v_odo = 0 ,  R = σ_odo²
+        Restrição não-holonómica:        h = (Cᵀv)_y = 0 ,            R = σ_noholo²
+    Devolve tempos (nos instantes do odómetro), estados, desvios-padrão e as inovações do GNSS."""
+    a_arm, c_arm = BRACO_BASE
+    cs0, sn0 = math.cos(th0), math.sin(th0)
+    X = np.array([gx[0] - (a_arm * cs0 - c_arm * sn0), gy[0] - (a_arm * sn0 + c_arm * cs0),
+                  v0 * cs0, v0 * sn0, th0, 0.0, 0.0, 1.0])
+    P = np.diag(np.square(ESKF_P0))
+    P[0, 0] = P[1, 1] = var_fix[0] + ESKF_P0[0] ** 2
+    I8 = np.eye(8)
+    J = np.array([[0.0, -1.0], [1.0, 0.0]])
+    sa2, sw2 = ESKF_SIGMA_ACEL ** 2, ESKF_SIGMA_GIRO ** 2
+    sba2, sbw2, sk2 = ESKF_SIGMA_BIAS_A ** 2, ESKF_SIGMA_BIAS_W ** 2, ESKF_SIGMA_ESCALA ** 2
+
+    def prever(X, P, a_b, w, dt, d=0.0):
+        if dt <= 0:
+            return X, P
+        th, bw, ba = X[4], X[5], X[6]
+        c, s = math.cos(th), math.sin(th)
+        C = np.array([[c, -s], [s, c]])
+        ac = np.array([a_b[0] - ba, a_b[1]])
+        a_nav = C @ ac
+        if fonte_rumo == 'can':                  # orientação pelo volante (modelo bicicleta): ω = v·tan(δ)/L
+            v_fwd = c * X[2] + s * X[3]
+            w = v_fwd * math.tan(d) / WHEEL_BASE
+        # (fonte_rumo == 'giro': ω = w, o giroscópio passado como entrada)
+        Xn = X.copy()
+        Xn[0] += X[2] * dt + 0.5 * a_nav[0] * dt * dt
+        Xn[1] += X[3] * dt + 0.5 * a_nav[1] * dt * dt
+        Xn[2] += a_nav[0] * dt
+        Xn[3] += a_nav[1] * dt
+        Xn[4] += (w - bw) * dt
+        s_vec = C @ (J @ ac)                     # ∂a_nav/∂θ
+        A = np.zeros((8, 8))
+        A[0, 2] = A[1, 3] = 1.0
+        A[2, 4], A[3, 4] = s_vec[0], s_vec[1]
+        A[2, 6], A[3, 6] = -C[0, 0], -C[1, 0]    # ∂a_nav/∂b_a = -C[:,0]
+        A[4, 5] = -1.0
+        Phi = I8 + A * dt
+        Q = np.zeros((8, 8))
+        Q[2, 2] = Q[3, 3] = (ESKF_SIGMA_ACEL * dt) ** 2
+        Q[4, 4] = (ESKF_SIGMA_GIRO * dt) ** 2
+        Q[5, 5], Q[6, 6], Q[7, 7] = sbw2 * dt, sba2 * dt, sk2 * dt
+        return Xn, Phi @ P @ Phi.T + Q
+
+    def corrigir(X, P, H, z, hx, R):
+        S = H @ P @ H.T + R
+        S_inv = np.linalg.inv(S)
+        K = P @ H.T @ S_inv
+        X = X + K @ (np.atleast_1d(z) - np.atleast_1d(hx))
+        P = (I8 - K @ H) @ P
+        return X, P, S
+
+    # linha temporal única (0=IMU, 1=GNSS pos, 2=GNSS vel, 3=odómetro), ordenada no tempo
     blocos = []
     for arr, cod in ((t_imu, 0), (t_fix, 1), (t_vel, 2), (t_odo, 3)):
         if len(arr):
@@ -635,28 +695,63 @@ def filtro_eskf_3d(t_imu, a_imu, g_imu, t_fix, gx, gy, gz, var_fix,
     ev = np.concatenate(blocos, axis=0)
     ev = ev[np.argsort(ev[:, 0], kind='stable')]
 
-    tempos, pos_ant, sig_xy, att = [], [], [], []
+    tempos, estados, sigmas = [], [], []
     inov_t, inov_v, inov_s, inov_ok = [], [], [], []
+    cur_a, cur_w, cur_delta = np.zeros(2), 0.0, 0.0
+    t_prev = t_fix[0]
+    t_rejeicao = None
     for t_ev, cod, idx in ev:
         if t_ev < t_fix[0]:
             continue
         idx = int(idx)
-        if cod == 0:
-            filtro.imu(t_ev, a_imu[idx, :3], g_imu[idx, :3])
-        elif cod == 1:                                          # posição 3D do /fix (no base_link)
-            resid, sig, ok = filtro.fix(t_ev, (gx[idx], gy[idx], gz[idx]), var_fix[idx])
-            inov_t.append(t_ev); inov_v.append(resid); inov_s.append(sig); inov_ok.append(ok)
-        elif cod == 2:                                          # GNSS velocidade 3D (/bestvel)
-            filtro.velocidade(t_ev, (ve[idx], vn[idx], vu[idx]))
-        elif cod == 3:                                          # odómetro + CAN + nivelamento
-            s = filtro.odometro(t_ev, v_odo[idx], None if delta_odo is None else delta_odo[idx])
-            tempos.append(t_ev); pos_ant.append((s.e, s.n)); sig_xy.append((s.sig_e, s.sig_n))
-            att.append((s.roll, s.pitch, s.yaw))
-    pos_ant = np.asarray(pos_ant).reshape(-1, 2)
-    return {'t': np.asarray(tempos), 'ax': pos_ant[:, 0], 'ay': pos_ant[:, 1],
-            'sig': np.asarray(sig_xy).reshape(-1, 2), 'att': np.asarray(att).reshape(-1, 3), 'k': filtro.k,
-            'inov': (np.asarray(inov_t), np.asarray(inov_v).reshape(-1, 2),
-                     np.asarray(inov_s).reshape(-1, 2), np.asarray(inov_ok, dtype=bool))}
+        X, P = prever(X, P, cur_a, cur_w, t_ev - t_prev, cur_delta)
+        t_prev = t_ev
+        if cod == 0:                                        # IMU: atualiza a entrada da previsão
+            cur_a, cur_w = a_imu[idx, :2], g_imu[idx, 2]
+            if delta_imu is not None:                       # ângulo do volante (para a variante 'can')
+                cur_delta = delta_imu[idx]
+        elif cod == 1:                                      # correção com a posição do /fix (no base_link)
+            th = X[4]
+            c, s = math.cos(th), math.sin(th)
+            hx = np.array([X[0] + a_arm * c - c_arm * s, X[1] + a_arm * s + c_arm * c])
+            H = np.zeros((2, 8))
+            H[0, 0] = H[1, 1] = 1.0
+            H[0, 4], H[1, 4] = -a_arm * s - c_arm * c, a_arm * c - c_arm * s
+            R = np.eye(2) * var_fix[idx]
+            inov = np.array([gx[idx], gy[idx]]) - hx
+            S = H @ P @ H.T + R
+            nis = float(inov @ np.linalg.inv(S) @ inov)
+            aceite = nis <= ESKF_LIMIAR_NIS
+            if not aceite:
+                t_rejeicao = t_ev if t_rejeicao is None else t_rejeicao
+                aceite = t_ev - t_rejeicao > EKF_REJEICAO_MAX_S
+                if aceite:                                  # divergiu: reabre P para voltar ao GNSS
+                    P[0, 0] = max(P[0, 0], EKF_REABRIR_P_M ** 2)
+                    P[1, 1] = max(P[1, 1], EKF_REABRIR_P_M ** 2)
+                    P[4, 4] = max(P[4, 4], math.radians(10) ** 2)
+            if aceite:
+                t_rejeicao = None
+                X, P, S = corrigir(X, P, H, np.array([gx[idx], gy[idx]]), hx, R)
+            inov_t.append(t_ev); inov_v.append(inov); inov_s.append(np.sqrt(np.diag(S))); inov_ok.append(aceite)
+        elif cod == 2:                                      # correção com a velocidade GNSS (/bestvel)
+            H = np.zeros((2, 8))
+            H[0, 2] = H[1, 3] = 1.0
+            X, P, _ = corrigir(X, P, H, np.array([ve[idx], vn[idx]]), X[2:4], np.eye(2) * ESKF_SIGMA_VEL_GNSS ** 2)
+        elif cod == 3:                                      # odómetro: longitudinal (escala) + não-holonómica
+            th, k = X[4], X[7]
+            c, s = math.cos(th), math.sin(th)
+            v_fwd = c * X[2] + s * X[3]
+            v_lat = -s * X[2] + c * X[3]
+            H = np.array([[0, 0, c, s, v_lat, 0, 0, -v_odo[idx]]])
+            X, P, _ = corrigir(X, P, H, 0.0, v_fwd - k * v_odo[idx], np.array([[ESKF_SIGMA_ODO ** 2]]))
+            th = X[4]; c, s = math.cos(th), math.sin(th)
+            v_fwd = c * X[2] + s * X[3]; v_lat = -s * X[2] + c * X[3]
+            H = np.array([[0, 0, -s, c, -v_fwd, 0, 0, 0]])
+            X, P, _ = corrigir(X, P, H, 0.0, v_lat, np.array([[ESKF_SIGMA_NOHOLO ** 2]]))
+            tempos.append(t_ev); estados.append(X.copy()); sigmas.append(np.sqrt(np.clip(np.diag(P), 0, None)))
+    inovacoes = (np.asarray(inov_t), np.asarray(inov_v).reshape(-1, 2), np.asarray(inov_s).reshape(-1, 2),
+                 np.asarray(inov_ok, dtype=bool))
+    return np.asarray(tempos), np.asarray(estados), np.asarray(sigmas), inovacoes
 
 
 # --------------------------- conversões para o referencial local ---------------------------
@@ -676,24 +771,34 @@ if tem_gps:
         print(f"Falha de GNSS: {fim - ini:.1f} s sem solução "
               f"(t = {ini - tempos_fix[0]:.1f} s a {fim - tempos_fix[0]:.1f} s desde o 1.º fix)")
 
-# ---------------------- referência NovAtel (INSPVAX + INSPVA) no referencial local ----------------------
+# Integração da velocidade GNSS (Ex. 3): posição = soma de v·dt, a partir do 1.º ponto GNSS
+int_x = int_y = None
+if tem_gps and len(vel_e) > 1:
+    dt = np.diff(tempos_vel, prepend=tempos_vel[0])
+    dt[dt > FALHA_GNSS_MIN_S] = 0.0                   # durante uma falha não há velocidade
+    int_x = gps_x[0] + np.cumsum(vel_e * dt)
+    int_y = gps_y[0] + np.cumsum(vel_n * dt)
+
+# ---------------------- referência NovAtel (odom em UTM + INSPVAX) no referencial local ----------------------
 # INSPVAX: posição do INS -> referencial local (mesma projeção do GNSS). Já está no base_link (SETINSOFFSET), o
 # ponto em que estão as nossas trajetórias, por isso não se desloca.
 ins_ref_x = ins_ref_y = None
 if COMPARAR_COM_NOVATEL and tem_gps and len(tempos_ref):
     ins_ref_x, ins_ref_y = latlon_para_local(ref_lat, ref_lon, lat0, lon0)
-# INSPVA (50 Hz, também com o INS livre): referência das janelas 6 e 7, também no base_link. O seu erro
-# é o σ horizontal do último INSPVAX (σ Este = σ longitude, σ Norte = σ latitude).
-pva_x = pva_y = pva_sig_e = pva_sig_n = None
-if COMPARAR_COM_NOVATEL and tem_gps and len(tempos_pva) and len(tempos_pvx):
-    k = np.searchsorted(tempos_pvx, tempos_pva, side='right') - 1
-    com_sig = k >= 0                                   # antes do 1.º INSPVAX não há σ
-    tempos_pva, k = tempos_pva[com_sig], k[com_sig]
-    pva_x, pva_y = latlon_para_local(pva_lat[com_sig], pva_lon[com_sig], lat0, lon0)
-    pva_sig_e, pva_sig_n = pvx_sig_e[k], pvx_sig_n[k]
+# /odom (UTM, 50 Hz): alinhado ao referencial local por Procrustes contra as posições do /fix (base_link).
+odom_x = odom_y = None
+if COMPARAR_COM_NOVATEL and tem_gps and len(tempos_odom) > 10:
+    dentro = (tempos_odom >= tempos_fix[0]) & (tempos_odom <= tempos_fix[-1])
+    gx_o = np.interp(tempos_odom[dentro], tempos_fix, gps_x)
+    gy_o = np.interp(tempos_odom[dentro], tempos_fix, gps_y)
+    transf = alinhar_rigido(np.column_stack([odom_e[dentro], odom_n[dentro]]), np.column_stack([gx_o, gy_o]))
+    odom_local = transf(np.column_stack([odom_e, odom_n]))
+    odom_x, odom_y = odom_local[:, 0], odom_local[:, 1]
+
 # ------------------- odómetro (distância) + rotação relativa (CAN ou giroscópio) -------------------
 tem_odo = len(tempos_rodas) > 1
 tem_can = tem_odo and len(can_delta) > 1
+fonte_rot = None
 if tem_odo:
     t_od = tempos_rodas
     vel_odo_raw = np.asarray(vel_odo, float).copy()   # velocidade bruta da roda (antes da correção Y_ENCODER)
@@ -718,70 +823,47 @@ if tem_odo:
     else:
         tem_odo = False
         print('AVISO: sem ângulo da roda nem giroscópio: não é possível calcular a odometria')
+if tem_odo:
+    th_rel = np.cumsum(dth)                          # rumo relativo ao início da gravação
 
-
-def rumo_absoluto(th_rel):
-    """Rumo ABSOLUTO a partir de um rumo relativo ao início (th_rel, nos instantes t_od): o rumo do INS quando fica
-    válido (alinhado), comparado com o rumo relativo nesse mesmo intervalo, dá o desvio constante a somar (vale
-    para trás e para a frente). Sem INS usa o rumo inicial do GNSS. Devolve (desvio, fonte)."""
+    # Rumo ABSOLUTO: o rumo do INS quando fica válido (alinhado), comparado com o rumo relativo do CAN
+    # nesse mesmo intervalo, dá o desvio constante a somar ao rumo relativo (vale para trás e para a frente).
+    desvio_rumo = fonte_rumo = None
     if len(ins_yaw):
         janela = tempos_yaw <= tempos_yaw[0] + T_RUMO_INS
-        return (media_angular(ins_yaw[janela] - np.interp(tempos_yaw[janela], t_od, th_rel)),
-                f'INS ({TOPICO_INS}), alinhado {tempos_yaw[0] - t_od[0]:.1f} s após o início')
-    if tem_gps:
+        desvio_rumo = media_angular(ins_yaw[janela] - np.interp(tempos_yaw[janela], t_od, th_rel))
+        fonte_rumo = f'INS ({TOPICO_INS}), alinhado {tempos_yaw[0] - t_od[0]:.1f} s após o início'
+    elif tem_gps:
         k_ini = int(np.searchsorted(t_od, tempos_fix[0]))
-        return (rumo_inicial(gps_x, gps_y) - th_rel[min(k_ini, len(th_rel) - 1)],
-                'GNSS - AVISO: ficheiro sem orientação válida do INS')
-    return 0.0, 'nenhuma fonte (rumo inicial = 0, Este)'
-
-
-def dead_reckoning(ds, dth):
-    """Trajeto por dead reckoning do eixo traseiro: distância ds e rotação dth em cada intervalo do odómetro,
-    rumo absoluto dado por rumo_absoluto() e posição ancorada no 1.º fix GNSS (sem mais nenhuma correção).
-    Devolve (rumo, x, y no base_link, fonte do rumo)."""
-    th_rel = np.cumsum(dth)                          # rumo relativo ao início da gravação
-    desvio, fonte = rumo_absoluto(th_rel)
-    th = th_rel + desvio
-    thm = th - dth / 2                               # rumo a meio de cada intervalo
-    rx, ry = np.cumsum(ds * np.cos(thm)), np.cumsum(ds * np.sin(thm))
-    if tem_gps:
-        th_f = np.interp(tempos_fix[0], t_od, th)
-        ax0, ay0 = na_base(np.interp(tempos_fix[0], t_od, rx), np.interp(tempos_fix[0], t_od, ry), th_f)
-        rx, ry = rx + gps_x[0] - ax0, ry + gps_y[0] - ay0
-    x, y = na_base(rx, ry, th)                       # desenhado no base_link
-    return th, x, y, fonte
-
-
-# Trajeto por ODÓMETRO + CAN (ou + giroscópio, se o ficheiro não tiver CAN): dead reckoning, sem GNSS
-if tem_odo:
-    th_odo, odo_x, odo_y, fonte_rumo = dead_reckoning(ds, dth)
+        desvio_rumo = rumo_inicial(gps_x, gps_y) - th_rel[min(k_ini, len(th_rel) - 1)]
+        fonte_rumo = 'GNSS - AVISO: ficheiro sem orientação válida do INS'
+    if desvio_rumo is None:
+        desvio_rumo, fonte_rumo = 0.0, 'nenhuma fonte (rumo inicial = 0, Este)'
+    th_odo = th_rel + desvio_rumo
     print(f"Rumo no início da gravação: {math.degrees(math.atan2(math.sin(th_odo[0]), math.cos(th_odo[0]))):.2f}º "
           f"(ENU, 0 = Este), dado pelo {fonte_rumo}")
     print(f"Odómetro: {np.sum(np.abs(ds)):.0f} m percorridos em {t_od[-1] - t_od[0]:.0f} s; "
           f"rotação por {fonte_rot}")
 
-# Trajeto por ODÓMETRO + GIROSCÓPIO (dead reckoning, sem GNSS): o mesmo que o anterior, mas a rotação vem da
-# velocidade angular ω_z da IMU em vez do ângulo da roda do CAN - para comparar as duas fontes de rumo.
-# O bias do giroscópio (~0,1 º/s) integrado daria ~2 º de rumo a cada 20 s, por isso retira-se o bias medido na
-# calibração do arranque: média de ω_z enquanto o carro está parado antes de começar a andar (não usa GNSS).
-# A velocidade da roda do encoder passa ao centro do eixo com a curvatura do giro: v = v_roda + Y_ENCODER·ω.
-odo_giro = None
-if tem_odo and tem_can and len(acel) > 1:
-    i_mov = np.nonzero(np.abs(vel_odo_raw) > 0.1)[0]
-    t_arranque = t_od[i_mov[0]] if len(i_mov) else t_od[-1]
-    parado = tempos_imu < t_arranque - 0.5              # margem antes de arrancar
-    if parado.sum() > 100:
-        bias_gz = float(gyro[parado, 2].mean())
-        txt_bias = f'bias {bias_gz:.5f} rad/s ({math.degrees(bias_gz):.3f} º/s) em {parado.sum()} amostras paradas'
-    else:
-        bias_gz, txt_bias = 0.0, 'AVISO: o carro não está parado no início - bias do giroscópio não retirado'
-    ang_acum = np.concatenate(([0.0], np.cumsum(np.diff(tempos_imu) * (gyro[:-1, 2] - bias_gz))))
-    ang_od = np.interp(t_od, tempos_imu, ang_acum)
-    dth_g = np.diff(ang_od, prepend=ang_od[0])
-    w_od = dth_g / np.where(dt_od > 0, dt_od, 1.0)
-    th_g, ogx, ogy, _ = dead_reckoning((vel_odo_raw + Y_ENCODER * w_od) * dt_od, dth_g)
-    odo_giro = {'t': t_od, 'ax': ogx, 'ay': ogy, 'th': th_g}
-    print(f"Odómetro + giroscópio (dead reckoning): {txt_bias}")
+    # Trajeto por ODÓMETRO + CAN (dead reckoning) do eixo traseiro, ancorado no 1.º fix GNSS
+    thm = th_odo - dth / 2
+    rx, ry = np.cumsum(ds * np.cos(thm)), np.cumsum(ds * np.sin(thm))
+    odo_x = odo_y = None
+    if tem_gps:
+        th_f = np.interp(tempos_fix[0], t_od, th_odo)
+        ax0, ay0 = na_base(np.interp(tempos_fix[0], t_od, rx), np.interp(tempos_fix[0], t_od, ry), th_f)
+        rx, ry = rx + gps_x[0] - ax0, ry + gps_y[0] - ay0
+    odo_x, odo_y = na_base(rx, ry, th_odo)            # desenhado no base_link
+
+# Navegação inercial (só IMU): rumo = rumo do INS no início + integral de wz; velocidade = integral de ax
+# (assume-se que o carro começa parado). Sem correções, o erro cresce muito depressa (bias integrado 2×).
+ine_x = ine_y = None
+if len(acel) > 1 and tem_odo:
+    dt = np.diff(tempos_imu, prepend=tempos_imu[0])
+    rumo = np.interp(tempos_imu[0], t_od, th_odo) + np.cumsum(gyro[:, 2] * dt)
+    vel = np.cumsum(acel[:, 0] * dt)
+    ine_x = odo_x[0] + np.cumsum(vel * np.cos(rumo) * dt)
+    ine_y = odo_y[0] + np.cumsum(vel * np.sin(rumo) * dt)
 
 # Filtro de Kalman (EKF): previsão com o odómetro + CAN, correção com as posições GNSS
 t_ekf = ekf = sig_ekf = inovacoes = None
@@ -817,58 +899,96 @@ if tem_odo and len(tempos_fix) > 1 and tempos_fix[0] < t_od[-1]:
 elif tem_odo:
     print('AVISO: sem posições GNSS durante a odometria: o filtro de Kalman não corre')
 
-# ESKF 3D (GNSS/INS completo, estilo INSPVA): atitude 3D do giroscópio, gravidade compensada.
-eskf3d = None
-if USAR_ESKF3D and tem_odo and len(acel) > 1 and len(tempos_fix) > 1 and tempos_fix[0] < t_od[-1]:
-    th0_3d = float(np.interp(tempos_fix[0], t_od, th_odo))
-    d_imu_3d = np.interp(t_od, tempos_dir, can_delta) if tem_can else None   # ângulo da roda aos tempos do odómetro
-    eskf3d = filtro_eskf_3d(tempos_imu, acel, gyro, tempos_fix, gps_x, gps_y, gps_z, var_fix,
-                            tempos_vel, vel_e, vel_n, vel_u, t_od, vel_odo, th0_3d, delta_odo=d_imu_3d)
-    if len(eskf3d['t']):
-        r, pt, yw = np.degrees(eskf3d['att'][-1])
-        print(f"ESKF 3D (GNSS/INS): previsão strapdown com IMU 3D (gravidade compensada), {len(tempos_fix)} fixes | "
-              f"atitude final roll={r:.1f}º pitch={pt:.1f}º yaw={yw:.1f}º | escala do odómetro {eskf3d['k']:.4f} | "
-              f"σ final {math.hypot(eskf3d['sig'][-1, 0], eskf3d['sig'][-1, 1]) * 100:.1f} cm")
-        ti, vi, si, oki = eskf3d['inov']
-        if len(ti):
-            sig_rec = np.sqrt(var_fix[np.searchsorted(tempos_fix, ti)])
-            boas = oki & (sig_rec < SIGMA_GNSS_RMS)
-            rms = np.sqrt(np.mean(np.sum(vi[boas] ** 2, axis=1))) * 100 if boas.any() else float('nan')
-            print(f"     inovações GNSS: RMS {rms:.1f} cm ({boas.sum()} de {oki.sum()} aceites); {np.sum(~oki)} rejeitadas")
-    else:
-        eskf3d = None
+# ESKF 2D: funde IMU + GNSS posição + GNSS velocidade + odómetro. A ORIENTAÇÃO do odómetro vem do
+# giroscópio ('giro') ou do ângulo do volante/CAN ('can') - correm-se as DUAS variantes e exporta-se cada uma.
+def correr_eskf_variante(fonte):
+    """Corre o ESKF com a orientação dada pelo giroscópio ('giro') ou pelo volante/CAN ('can'). Devolve um dict
+    com tempos, estados, σ, inovações e a trajetória no base_link, ou None se faltarem dados."""
+    if not (USAR_ESKF and tem_odo and len(acel) > 1 and len(tempos_fix) > 1 and tempos_fix[0] < t_od[-1]):
+        return None
+    if fonte == 'can' and not tem_can:
+        return None
+    th0 = float(np.interp(tempos_fix[0], t_od, th_odo))
+    v0 = float(np.interp(tempos_fix[0], t_od, vel_odo))
+    d_imu = np.interp(tempos_imu, tempos_dir, can_delta) if fonte == 'can' else None
+    t_k, X, sig, inov = filtro_eskf(tempos_imu, acel, gyro, tempos_fix, gps_x, gps_y, var_fix,
+                                    tempos_vel, vel_e, vel_n, t_od, vel_odo, th0, v0,
+                                    fonte_rumo=fonte, delta_imu=d_imu)
+    if not len(t_k):
+        return None
+    ax, ay = na_base(X[:, 0], X[:, 1], X[:, 4])
+    nome = 'volante/CAN' if fonte == 'can' else 'giroscópio'
+    print(f"ESKF (orientação pelo {nome}): IMU + GNSS pos/vel + odómetro, {len(tempos_fix)} fixes GNSS | "
+          f"escala do odómetro {X[-1, 7]:.4f} | σ final {math.hypot(sig[-1, 0], sig[-1, 1]) * 100:.1f} cm")
+    ti, vi, si, oki = inov
+    if len(ti):
+        sig_rec = np.sqrt(var_fix[np.searchsorted(tempos_fix, ti)])
+        boas = oki & (sig_rec < SIGMA_GNSS_RMS)
+        rms = np.sqrt(np.mean(np.sum(vi[boas] ** 2, axis=1))) * 100 if boas.any() else float('nan')
+        print(f"     inovações GNSS: RMS {rms:.1f} cm ({boas.sum()} de {oki.sum()} aceites); {np.sum(~oki)} rejeitadas")
+    return {'t': t_k, 'X': X, 'sig': sig, 'inov': inov, 'ax': ax, 'ay': ay}
+
+
+eskf_giro = correr_eskf_variante('giro')
+eskf_can = correr_eskf_variante('can')
+# O primário usado nos gráficos existentes (Janela 2, 7, 8) é a variante do giroscópio.
+t_eskf = eskf = sig_eskf = inov_eskf = None
+eskf_ax = eskf_ay = None
+if eskf_giro is not None:
+    t_eskf, eskf, sig_eskf, inov_eskf = eskf_giro['t'], eskf_giro['X'], eskf_giro['sig'], eskf_giro['inov']
+    eskf_ax, eskf_ay = eskf_giro['ax'], eskf_giro['ay']
+
 
 
 # Duas variantes do EKF - a rotação do CAN (ângulo do volante) vs a do giroscópio (IMU) - para comparar as
-# fontes de rumo e exportar cada uma para o Foxglove. O EKF acima já é a variante do CAN (quando há CAN);
-# aqui corre-se a do giroscópio, com a sua própria velocidade do eixo (correção Y_ENCODER com a curvatura do
-# giro) e o rumo absoluto ancorado no INS.
-def correr_ekf_giro():
-    """Corre o EKF com a rotação dada pelo giroscópio. Devolve um dict com tempos, estados, σ e a trajetória
-    no base_link, ou None se não houver IMU."""
-    if len(acel) <= 1:
-        return None
-    ang_acum = np.concatenate(([0.0], np.cumsum(np.diff(tempos_imu) * gyro[:-1, 2])))
-    ang_od = np.interp(t_od, tempos_imu, ang_acum)
-    u = np.diff(ang_od, prepend=ang_od[0]) / np.where(dt_od > 0, dt_od, 1.0)   # ω (rad/s) por intervalo
-    v = vel_odo_raw + Y_ENCODER * u                           # correção roda->centro com a curvatura do giro
-    th_rel = np.cumsum(u * dt_od)
-    desv, _ = rumo_absoluto(th_rel)                            # rumo absoluto ancorado no INS alinhado
+# fontes de rumo e exportar cada uma para o Foxglove. Cada variante constrói os seus próprios u, velocidade do
+# eixo (correção Y_ENCODER com a curvatura dessa fonte), rumo absoluto (ancorado no INS) e rumo inicial.
+def correr_ekf_variante(modo):
+    """Corre o EKF com a rotação dada por 'can' (ângulo do volante) ou 'giro' (giroscópio). Devolve um dict
+    com tempos, estados, σ e a trajetória no base_link, ou None se faltarem dados."""
+    if modo == 'can':
+        if not tem_can:
+            return None
+        delta_od = np.interp(t_od, tempos_dir, can_delta)
+        u = np.concatenate(([delta_od[0]], (delta_od[1:] + delta_od[:-1]) / 2))
+        kappa = np.tan(u) / WHEEL_BASE                        # curvatura do modelo bicicleta
+        v = vel_odo_raw / (1 - Y_ENCODER * kappa)             # roda do encoder -> centro do eixo traseiro
+        dth = v * dt_od * kappa
+    else:                                                      # giroscópio
+        if len(acel) <= 1:
+            return None
+        ang_acum = np.concatenate(([0.0], np.cumsum(np.diff(tempos_imu) * gyro[:-1, 2])))
+        ang_od = np.interp(t_od, tempos_imu, ang_acum)
+        u = np.diff(ang_od, prepend=ang_od[0]) / np.where(dt_od > 0, dt_od, 1.0)   # ω (rad/s) por intervalo
+        v = vel_odo_raw + Y_ENCODER * u                       # correção roda->centro com a curvatura do giro
+        dth = u * dt_od
+    th_rel = np.cumsum(dth)
+    if len(ins_yaw):                                           # rumo absoluto ancorado no INS alinhado
+        jan = tempos_yaw <= tempos_yaw[0] + T_RUMO_INS
+        desv = media_angular(ins_yaw[jan] - np.interp(tempos_yaw[jan], t_od, th_rel))
+    elif tem_gps:
+        kini = int(np.searchsorted(t_od, tempos_fix[0]))
+        desv = rumo_inicial(gps_x, gps_y) - th_rel[min(kini, len(th_rel) - 1)]
+    else:
+        desv = 0.0
     th0v = float(np.interp(tempos_fix[0], t_od, th_rel + desv))
-    t_k, X, sig, _ = filtro_kalman(t_od, v, u, tempos_fix, gps_x, gps_y, var_fix, th0v, 'giro')
+    t_k, X, sig, inov = filtro_kalman(t_od, v, u, tempos_fix, gps_x, gps_y, var_fix, th0v, modo)
     ax, ay = na_base(X[:, 0], X[:, 1], X[:, 2])
-    print(f"EKF (giroscópio): bias do giroscópio {X[-1, 3]:.4f} rad/s | escala {X[-1, 4]:.4f} | "
+    print(f"EKF ({'CAN/volante' if modo == 'can' else 'giroscópio'}): "
+          f"{'offset do volante' if modo == 'can' else 'bias do giroscópio'} "
+          f"{(math.degrees(X[-1, 3]) if modo == 'can' else X[-1, 3]):.4f}"
+          f"{'º' if modo == 'can' else ' rad/s'} | escala {X[-1, 4]:.4f} | "
           f"σ final {math.hypot(sig[-1, 0], sig[-1, 1]) * 100:.1f} cm")
-    return {'t': t_k, 'ax': ax, 'ay': ay, 'sig': sig}
+    return {'t': t_k, 'X': X, 'sig': sig, 'ax': ax, 'ay': ay, 'inov': inov}
 
 
 ekf_can = ekf_giro = None
-if ekf is not None:
-    primario = {'t': t_ekf, 'ax': ekf_ax, 'ay': ekf_ay, 'sig': sig_ekf}
+if ekf is not None and tem_odo and len(tempos_fix) > 1:
+    primario = {'t': t_ekf, 'X': ekf, 'sig': sig_ekf, 'ax': ekf_ax, 'ay': ekf_ay, 'inov': inovacoes}
     if modo_rot == 'can':
-        ekf_can, ekf_giro = primario, correr_ekf_giro()
-    else:                                    # ficheiro sem CAN: o EKF acima já usa o giroscópio
-        ekf_giro = primario
+        ekf_can, ekf_giro = primario, correr_ekf_variante('giro')
+    else:
+        ekf_giro, ekf_can = primario, correr_ekf_variante('can')
 
 # ------------------------- exportação para o Foxglove (ficheiros MCAP) -------------------------
 _SEP = "=" * 80 + "\n"
@@ -896,7 +1016,7 @@ def exportar_trajetoria(caminho, topico, t, x, y, sig_x=None, sig_y=None):
             if sig_x is not None:
                 cov[0], cov[4], cov[8], tipo = float(sig_x[i]) ** 2, float(sig_y[i]) ** 2, 1e6, 2
             wr.write_message(topico, esquema, {
-                'header': {'stamp': {'sec': ns // 10 ** 9, 'nanosec': ns % 10 ** 9}, 'frame_id': FRAME_BASE},
+                'header': {'stamp': {'sec': ns // 10 ** 9, 'nanosec': ns % 10 ** 9}, 'frame_id': 'base_link'},
                 'status': {'status': 0, 'service': 0},
                 'latitude': float(lat[i]), 'longitude': float(lon[i]),
                 'altitude': 0.0,                             # só 2D: a altitude não é estimada
@@ -905,25 +1025,19 @@ def exportar_trajetoria(caminho, topico, t, x, y, sig_x=None, sig_y=None):
     print(f"Exportado: {caminho} ({topico}, {len(t)} posições)")
 
 
+# Este script só exporta os ficheiros do ESKF 2D (_eskf_can, _eskf_giro). Os restantes (_odometro, _kalman_*,
+# _eskf3d, _inspva) são gerados pelo script principal Interpretação_dados.py.
 if EXPORTAR_MCAP and tem_gps:
-    if tem_odo:
-        exportar_trajetoria(mcap_file.with_name(mcap_file.stem + '_odometro.mcap'), TOPICO_SAIDA_ODO,
-                            t_od, odo_x, odo_y)
-    if odo_giro is not None:
-        exportar_trajetoria(mcap_file.with_name(mcap_file.stem + '_odometro_giro.mcap'), TOPICO_SAIDA_ODO_GIRO,
-                            odo_giro['t'], odo_giro['ax'], odo_giro['ay'])
-    if ekf_can is not None:                  # EKF com rotação pelo ângulo do volante (CAN)
-        exportar_trajetoria(mcap_file.with_name(mcap_file.stem + '_kalman_can.mcap'), TOPICO_SAIDA_EKF_CAN,
-                            ekf_can['t'], ekf_can['ax'], ekf_can['ay'], ekf_can['sig'][:, 0], ekf_can['sig'][:, 1])
-    if ekf_giro is not None:                  # EKF com rotação pelo giroscópio (IMU)
-        exportar_trajetoria(mcap_file.with_name(mcap_file.stem + '_kalman_giro.mcap'), TOPICO_SAIDA_EKF_GIRO,
-                            ekf_giro['t'], ekf_giro['ax'], ekf_giro['ay'], ekf_giro['sig'][:, 0], ekf_giro['sig'][:, 1])
-    if eskf3d is not None:                # ESKF 3D (GNSS/INS completo, estilo INSPVA)
-        exportar_trajetoria(mcap_file.with_name(mcap_file.stem + '_eskf3d.mcap'), TOPICO_SAIDA_ESKF3D,
-                            eskf3d['t'], eskf3d['ax'], eskf3d['ay'], eskf3d['sig'][:, 0], eskf3d['sig'][:, 1])
-    # A rota do INSPVA (nó /novatel/oem7/inspva) para o Foxglove é gerada à parte: Exportar_inspva.py
+    if eskf_can is not None:              # ESKF com orientação do odómetro pelo CAN (volante): (odom+CAN)+GNSS+IMU
+        exportar_trajetoria(mcap_file.with_name(mcap_file.stem + '_eskf_can.mcap'), TOPICO_SAIDA_ESKF_CAN,
+                            eskf_can['t'], eskf_can['ax'], eskf_can['ay'], eskf_can['sig'][:, 0], eskf_can['sig'][:, 1])
+    if eskf_giro is not None:             # ESKF com orientação do odómetro pelo giroscópio: odom+GNSS+IMU
+        exportar_trajetoria(mcap_file.with_name(mcap_file.stem + '_eskf_giro.mcap'), TOPICO_SAIDA_ESKF_GIRO,
+                            eskf_giro['t'], eskf_giro['ax'], eskf_giro['ay'], eskf_giro['sig'][:, 0], eskf_giro['sig'][:, 1])
 
 NOME_ODO = 'Odómetro + CAN' if tem_can else 'Odómetro + giroscópio'
+NOME_EKF = 'Filtro de Kalman (odómetro + CAN + GNSS)' if tem_can else 'Filtro de Kalman (EKF)'
+NOME_ESKF = 'ESKF 2D (IMU + GNSS pos/vel + odómetro)'
 t_base = min((s[0] for s in (tempos_fix, tempos_rodas, tempos_imu) if len(s)), default=0.0)
 
 # ------------------------------------------ gráficos ------------------------------------------
@@ -993,77 +1107,57 @@ def marcar_falhas(ax, xs, ys):
                 label='GNSS recuperado' if j == 0 else None, zorder=4)
 
 
-# As soluções comparadas (cada entrada: nome, dados usados, tempos, x, y, cor, largura, estilo), no base_link
-solucoes = []
-if ekf_giro is not None:
-    solucoes.append(('EKF - odómetro + giroscópio', 'odómetro + giroscópio + GNSS',
-                     ekf_giro['t'], ekf_giro['ax'], ekf_giro['ay'], 'tab:green', 1.6, '-'))
-if ekf_can is not None:
-    solucoes.append(('EKF - odómetro + CAN', 'odómetro + CAN/volante + GNSS',
-                     ekf_can['t'], ekf_can['ax'], ekf_can['ay'], 'magenta', 1.6, '-'))
-if eskf3d is not None:
-    solucoes.append(('ESKF 3D (GNSS/INS)', 'IMU 3D + GNSS pos/vel + odómetro + CAN',
-                     eskf3d['t'], eskf3d['ax'], eskf3d['ay'], 'tab:purple', 1.6, '-'))
-if tem_odo:
-    solucoes.append((NOME_ODO, 'dead reckoning, sem GNSS', t_od, odo_x, odo_y, 'tab:blue', 1.3, '-'))
-if odo_giro is not None:
-    solucoes.append(('Odómetro + giroscópio', 'dead reckoning, sem GNSS',
-                     odo_giro['t'], odo_giro['ax'], odo_giro['ay'], 'tab:cyan', 1.3, '-'))
-# O /fix (GNSS+INS) não entra na comparação: com o INS alinhado o driver publica nele a posição do INSPVA, ou
-# seja, seria a referência comparada consigo própria (erro 0).
-
-
-def posicao_em(ts, xs, ys, t):
-    """Posição de uma solução nos instantes t (para comparar com a referência). Se a solução tiver uma amostra a
-    ≤ 2 ms usa-se essa amostra; senão interpola-se. Assim não se interpola através de um salto (ex.: o INS da
-    NovAtel a corrigir-se de uma vez à saída da cave), o que daria um ponto a meio caminho, que nunca existiu."""
-    ts, xs, ys = np.asarray(ts, float), np.asarray(xs, float), np.asarray(ys, float)
-    t = np.atleast_1d(np.asarray(t, float))
-    x, y = np.interp(t, ts, xs), np.interp(t, ts, ys)
-    if len(ts) > 1:
-        k = np.clip(np.searchsorted(ts, t), 1, len(ts) - 1)
-        k = np.where(np.abs(ts[k - 1] - t) < np.abs(ts[k] - t), k - 1, k)
-        perto = np.abs(ts[k] - t) <= 0.002
-        x[perto], y[perto] = xs[k[perto]], ys[k[perto]]
-    return x, y
-
-
-def enquadrar_percurso(ax):
-    """Mapa com escala igual em x e y, enquadrado no percurso medido pelo GNSS (o dead reckoning pode fugir para
-    km de distância)."""
-    ax.set_aspect('equal', adjustable='box')
-    if tem_gps:
-        mx, my = 0.15 * np.ptp(gps_x) + 20, 0.15 * np.ptp(gps_y) + 20
-        ax.set_xlim(np.min(gps_x) - mx, np.max(gps_x) + mx)
-        ax.set_ylim(np.min(gps_y) - my, np.max(gps_y) + my)
-
-
-# Janela 1: comparação das 6 trajetórias no mapa (referencial local em metros, no base_link)
-fig1, ax1 = nova_janela('Comparação das 6 trajetórias', (10, 9.5))
-if solucoes:
-    # desenha primeiro o dead reckoning (por baixo) e por último as soluções fundidas (por cima)
-    for nome, dados, ts, xs, ys, cor, lw, ls in reversed(solucoes):
-        ax1.plot(xs, ys, color=cor, linewidth=lw, linestyle=ls, label=f'{nome}  [{dados}]', zorder=3)
-    if pva_x is not None:
-        ax1.plot(*com_quebras(tempos_pva, pva_x, pva_y)[1:], color='black', linewidth=1.3, linestyle='--',
-                 label=f'INSPVA (NovAtel, INS/SPAN)  [{TOPICO_INS}]', zorder=4)
-    if tem_gps:
-        marcar_falhas(ax1, gps_x, gps_y)
-    ax1.set_xlabel('x - Este (m)')
-    ax1.set_ylabel('y - Norte (m)')
-    enquadrar_percurso(ax1)
+# Janela 1: Trajetória GNSS (Longitude vs Latitude)
+fig1, ax1 = nova_janela('Trajetória GNSS')
+if tem_gps:
+    _, lon_p, lat_p = com_quebras(tempos_fix, longitudes, latitudes)
+    ax1.plot(lon_p, lat_p, color='red', linewidth=1, label=f'GNSS ({TOPICO_GNSS})')
+    marcar_falhas(ax1, longitudes, latitudes)
+    ax1.legend(loc='best', fontsize=8)
+    ax1.set_xlabel('Longitude')
+    ax1.set_ylabel('Latitude')
     ax1.grid(True)
-    # legenda pela ordem da lista (as soluções foram desenhadas ao contrário, para as fundidas ficarem por cima)
-    h, lb = ax1.get_legend_handles_labels()
-    n = len(solucoes)
-    ax1.legend(h[:n][::-1] + h[n:], lb[:n][::-1] + lb[n:], loc='upper center', bbox_to_anchor=(0.5, -0.07),
-               ncol=2, fontsize=8)
 else:
-    sem_dados(ax1, 'Sem trajetórias para comparar')
-ax1.set_title('Comparação das 6 trajetórias (base_link = centro do veículo)')
+    sem_dados(ax1, f'Sem dados para {TOPICO_GNSS} (GNSS)')
+ax1.set_title('Trajetória GNSS')
 fig1.tight_layout()
 
-# Janelas 2 e 3: dados do IMU ao longo do tempo
+# Janela 2: Sobreposição de curvas (referencial local em metros, no base_link)
+fig2, ax2 = nova_janela('Sobreposição das técnicas de localização', (10, 9))
+curvas = 0
+if int_x is not None:
+    ax2.plot(*com_quebras(tempos_vel, int_x, int_y)[1:], color='tab:orange', linewidth=1,
+             label='Integração da velocidade GNSS'); curvas += 1
+if tem_odo:
+    ax2.plot(odo_x, odo_y, color='tab:blue', linewidth=1, label=NOME_ODO); curvas += 1
+if ine_x is not None:
+    ax2.plot(ine_x, ine_y, color='tab:green', linewidth=1, label='Navegação inercial (IMU)'); curvas += 1
+if ekf is not None:
+    ax2.plot(ekf_ax, ekf_ay, color='magenta', linewidth=1, label=NOME_EKF); curvas += 1
+if eskf_ax is not None:
+    ax2.plot(eskf_ax, eskf_ay, color='black', linewidth=1.3, label=NOME_ESKF); curvas += 1
+if odom_x is not None:
+    ax2.plot(odom_x, odom_y, color='tab:brown', linewidth=1, linestyle='--',
+             label=f'NovAtel INS ({TOPICO_ODOM})'); curvas += 1
+if curvas:
+    ax2.set_xlabel('x - Este (m)')
+    ax2.set_ylabel('y - Norte (m)')
+    ax2.set_aspect('equal', adjustable='datalim')
+    # enquadra o percurso medido (a navegação inercial pode fugir para muito longe)
+    ref_x, ref_y = (gps_x, gps_y) if tem_gps else ((odo_x, odo_y) if tem_odo else (None, None))
+    if ref_x is not None:
+        mx = 0.15 * np.ptp(ref_x) + 20
+        my = 0.15 * np.ptp(ref_y) + 20
+        ax2.set_xlim(np.min(ref_x) - mx, np.max(ref_x) + mx)
+        ax2.set_ylim(np.min(ref_y) - my, np.max(ref_y) + my)
+    ax2.grid(True)
+    ax2.legend(loc='best', fontsize=8)
+else:
+    sem_dados(ax2, 'Sem dados para sobrepor')
+ax2.set_title('Sobreposição das técnicas de localização (base_link = centro do veículo)')
+fig2.tight_layout()
+
+# Janelas 3 e 4: dados do IMU ao longo do tempo
 fig3, ax3 = nova_janela('Acelerómetro', (10, 5))
 fig4, ax4 = nova_janela('Giroscópio', (10, 5))
 if len(acel):
@@ -1085,193 +1179,186 @@ ax4.set_title(f'Giroscópio ({TOPICO_IMU}, eixos do veículo)')
 fig3.tight_layout()
 fig4.tight_layout()
 
-# Na consola: erro de cada solução face ao INSPVAX, só com o INS alinhado (sem a cave, onde o INS está livre e
-# deriva). Complementa a janela 6, que usa o INSPVA também na cave.
+# Janela 5: inovações do Kalman - diferença entre o GNSS e a previsão (odómetro + CAN), com ±3σ esperado.
+# Bem afinado: as inovações ficam quase sempre dentro de ±3σ e sem tendência.
+fig5, bx1 = nova_janela('Inovações do filtro de Kalman', (11, 6))
+if inovacoes is not None and len(inovacoes[0]):
+    ti, vi, si, oki = inovacoes
+    tt = ti - t_base
+    for j, (eixo, cor) in enumerate((('Este', 'tab:blue'), ('Norte', 'tab:green'))):
+        t_q, v_q, s_q = com_quebras(tt, vi[:, j], si[:, j])
+        bx1.plot(t_q, v_q, color=cor, linewidth=0.8, label=f'Inovação {eixo} (GNSS - previsão)')
+        bx1.plot(t_q, 3 * s_q, color=cor, linewidth=0.8, linestyle='--', alpha=0.7, label=f'±3σ {eixo}')
+        bx1.plot(t_q, -3 * s_q, color=cor, linewidth=0.8, linestyle='--', alpha=0.7)
+    if np.any(~oki):
+        bx1.plot(tt[~oki], np.hypot(vi[~oki, 0], vi[~oki, 1]), 'x', color='red', markersize=6,
+                 label='GNSS rejeitado (outlier)')
+    sombrear_falhas(bx1)
+    bx1.set_yscale('symlog', linthresh=0.01)
+    bx1.set_xlabel('Tempo (s)')
+    bx1.set_ylabel('Inovação (m)')
+    bx1.grid(True, which='both', alpha=0.4)
+    bx1.legend(loc='upper left', fontsize=8, ncol=2)
+else:
+    sem_dados(bx1, 'O filtro de Kalman precisa do odómetro e do GNSS')
+bx1.set_title('Inovações do filtro de Kalman (GNSS - previsão por odómetro + CAN)')
+fig5.tight_layout()
+
+# Janela 6: incerteza do EKF e offset do ângulo da roda (CAN) / bias do giroscópio estimado
+fig6, bx2 = nova_janela('Filtro de Kalman (EKF)', (11, 6))
+if tem_can:
+    nome_b, conv_b = 'offset do ângulo da roda - CAN (º)', math.degrees(1)
+else:
+    nome_b, conv_b = 'bias do giroscópio (rad/s)', 1.0
+if ekf is not None:
+    tt = t_ekf - t_base
+    bx2.plot(tt, sig_ekf[:, 0], label='σ x (m)', color='tab:blue')
+    bx2.plot(tt, sig_ekf[:, 1], label='σ y (m)', color='tab:cyan')
+    bx2.plot(tt, np.degrees(sig_ekf[:, 2]), label='σ rumo (º)', color='tab:purple')
+    sombrear_falhas(bx2)
+    bx2.set_yscale('log')
+    bx2.set_ylabel('Desvio-padrão')
+    bx2.set_xlabel('Tempo (s)')
+    bx2.grid(True, which='both', alpha=0.4)
+    bx2b = bx2.twinx()
+    bx2b.plot(tt, ekf[:, 3] * conv_b, color='tab:red', linewidth=1, label=nome_b)
+    bx2b.plot(tt, (ekf[:, 4] - 1) * 100, color='tab:orange', linewidth=1,
+              label='erro de escala do odómetro (%)')
+    bx2b.set_ylabel(f'{nome_b[0].upper() + nome_b[1:]} | escala (%)')
+    l1, n1 = bx2.get_legend_handles_labels()
+    l2, n2 = bx2b.get_legend_handles_labels()
+    bx2.legend(l1 + l2, n1 + n2, loc='upper right', fontsize=8)
+else:
+    sem_dados(bx2, 'O filtro de Kalman precisa do odómetro e do GNSS')
+bx2.set_title(f'Incerteza do EKF, {nome_b.split(" (")[0]} e escala do odómetro estimados')
+fig6.tight_layout()
+
+# Janela 7: localização final - odómetro + CAN, filtro de Kalman e ESKF 2D
+fig7, cx = nova_janela('Localização final (odómetro + CAN, Kalman)', (10, 9))
+if tem_odo or tem_gps:
+    if tem_odo:
+        cx.plot(odo_x, odo_y, color='tab:blue', linewidth=1.5, label=NOME_ODO)
+    if tem_gps:
+        marcar_falhas(cx, gps_x, gps_y)
+    if odom_x is not None:
+        cx.plot(odom_x, odom_y, color='tab:brown', linewidth=1, linestyle='--',
+                label=f'NovAtel INS ({TOPICO_ODOM})', zorder=2)
+    if ekf is not None:
+        cx.plot(ekf_ax, ekf_ay, color='magenta', linewidth=2, label=f'{NOME_EKF} - localização final')
+    if eskf_ax is not None:
+        cx.plot(eskf_ax, eskf_ay, color='black', linewidth=2, label='ESKF 2D')
+    marcos = (eskf_ax, eskf_ay) if eskf_ax is not None else ((ekf_ax, ekf_ay) if ekf is not None else (None, None))
+    if marcos[0] is not None:
+        cx.plot(marcos[0][0], marcos[1][0], 'o', color='green', markersize=8, label='Início')
+        cx.plot(marcos[0][-1], marcos[1][-1], 's', color='black', markersize=8, label='Fim')
+    cx.set_xlabel('x - Este (m)')
+    cx.set_ylabel('y - Norte (m)')
+    cx.set_aspect('equal', adjustable='datalim')
+    cx.grid(True)
+    cx.legend(loc='upper center', bbox_to_anchor=(0.5, -0.07), ncol=3, fontsize=9)   # por baixo do mapa
+else:
+    sem_dados(cx, 'Sem odómetro nem GNSS')
+cx.set_title(f'Trajeto: {NOME_ODO} e filtro de Kalman (base_link)')
+fig7.tight_layout()
+
+# Janela 8: comparação das soluções com a referência NovAtel (INSPVAX) - erro horizontal ao longo do tempo.
+# Erro PESSIMISTA = desvio ao INSPVAX + σ horizontal do INSPVAX nesse instante: a referência também erra, por isso
+# o erro verdadeiro está entre (desvio − σ) e (desvio + σ); usa-se o limite superior (pior caso).
+# A referência é a solução INS/SPAN (tightly-coupled) nos instantes em que está alinhada e com σ reportado.
+fig8, dx = nova_janela('Comparação com a NovAtel (INSPVAX)', (11, 6))
 if ins_ref_x is not None and len(tempos_ref) > 2:
     tr = tempos_ref
-    print('\nErro horizontal face à referência NovAtel (INSPVAX), na janela em que o INS está alinhado:')
-    for nome, dados, ts, xs, ys, *_ in solucoes:
+    sig_ref = np.hypot(ref_sig_x, ref_sig_y)                   # σ horizontal da própria referência (1σ)
+    # cada entrada: (nome, dados usados, tempos, x, y, cor, largura, estilo)
+    solucoes = []
+    if ekf_giro is not None:
+        solucoes.append(('EKF - odómetro + giroscópio', 'odómetro (distância) + giroscópio + GNSS pos',
+                         ekf_giro['t'], ekf_giro['ax'], ekf_giro['ay'], 'tab:green', 1.8, '-'))
+    if ekf_can is not None:
+        solucoes.append(('EKF - odómetro + CAN', 'odómetro (distância) + CAN/volante + GNSS pos',
+                         ekf_can['t'], ekf_can['ax'], ekf_can['ay'], 'magenta', 1.8, '-'))
+    if eskf_ax is not None:                      # (opcional) ESKF 2D com acelerómetro, se USAR_ESKF estiver ligado
+        solucoes.append(('ESKF 2D (com acelerómetro)', 'IMU accel + GNSS pos/vel + odómetro',
+                         t_eskf, eskf_ax, eskf_ay, 'black', 1.2, '-'))
+    # o /fix não entra: com o INS alinhado é a posição do INSPVA, ou seja, a própria referência (erro ~0)
+    if tem_odo:
+        solucoes.append((NOME_ODO, 'odómetro + CAN, dead reckoning (SEM GNSS)',
+                         t_od, odo_x, odo_y, 'tab:blue', 1.3, '-'))
+    if odom_x is not None:
+        solucoes.append(('NovAtel odom', f'{TOPICO_ODOM} (UTM->local)',
+                         tempos_odom, odom_x, odom_y, 'tab:brown', 1.3, '--'))
+    print('\nErro pessimista (desvio ao INSPVAX + σ do INSPVAX), na janela em que o INS está alinhado:')
+    for nome, dados, ts, xs, ys, cor, lw, ls in solucoes:
         m = (tr >= ts[0]) & (tr <= ts[-1])                     # só onde a solução cobre o instante da referência
         if m.sum() < 2:
             continue
-        px, py = posicao_em(ts, xs, ys, tr[m])
-        err = np.hypot(px - ins_ref_x[m], py - ins_ref_y[m])
-        print(f'   {nome:28s} RMS {math.sqrt(np.mean(err ** 2)):8.2f} m | média {err.mean():8.2f} m | '
-              f'máx {err.max():8.2f} m | mediana {np.median(err):8.2f} m ({m.sum()} pontos)')
+        err = np.hypot(np.interp(tr[m], ts, xs) - ins_ref_x[m], np.interp(tr[m], ts, ys) - ins_ref_y[m]) \
+            + sig_ref[m]                                       # desvio + σ da referência (pessimista)
+        rms = math.sqrt(np.mean(err ** 2))
+        dx.plot(tr[m] - t_base, err, color=cor, linewidth=lw, linestyle=ls,
+                label=f'{nome}  [{dados}]\n     RMS {rms:.2f} m · mediana {np.median(err):.2f} m · máx {err.max():.1f} m')
+        print(f'   {nome:24s} RMS {rms:5.2f} m | média {err.mean():5.2f} m | máx {err.max():6.2f} m | '
+              f'mediana {np.median(err):5.2f} m ({m.sum()} pontos)')
+    dx.fill_between(tr - t_base, 1e-3, sig_ref, color='gray', alpha=0.3,
+                    label='Incerteza da referência INSPVAX (±1σ)')
+    sombrear_falhas(dx, texto='Sem GNSS (filtro e INS derivam juntos)')
+    dx.set_xlabel('Tempo desde o início da gravação (s)')
+    dx.set_ylabel('Erro horizontal pessimista (m)')
+    # escala log: o odómetro em malha aberta deriva para centenas de metros e esmagaria as soluções fundidas
+    dx.set_yscale('log')
+    dx.set_ylim(0.05, None)
+    dx.grid(True, which='both', alpha=0.4)
+    # legenda completa por baixo do gráfico: cada entrada diz a solução, os dados usados e o erro (RMS/mediana/máx)
+    dx.legend(loc='upper center', bbox_to_anchor=(0.5, -0.16), ncol=2, fontsize=7.5,
+              title='Solução  [dados fundidos]  —  erro pessimista = desvio ao INSPVAX + σ do INSPVAX. A '
+                    'referência (INS/SPAN tightly-coupled) está no base_link (centro do veículo).', title_fontsize=8)
+else:
+    sem_dados(dx, f'Sem referência INSPVAX válida ({TOPICO_INS_DESVIO}): o INS não alinhou neste ficheiro')
+dx.set_title('Erro pessimista de cada solução: desvio ao INSPVAX + σ do INSPVAX (INS alinhado)')
+fig8.tight_layout()
 
-# Janela 4: ESKF 3D (a nossa solução) vs INSPVA (NovAtel) no mapa
-fig4b, ex = nova_janela('ESKF 3D vs INSPVA', (10, 9.5))
-if eskf3d is not None and pva_x is not None:
-    ex.plot(*com_quebras(tempos_pva, pva_x, pva_y)[1:], color='black', linewidth=1.5, linestyle='--',
-            label=f'INSPVA (NovAtel, INS/SPAN tightly-coupled)  [{TOPICO_INS}]', zorder=3)
-    ex.plot(eskf3d['ax'], eskf3d['ay'], color='tab:purple', linewidth=1.8,
-            label='ESKF 3D - a nossa solução  [IMU 3D + GNSS pos/vel + odómetro + CAN]', zorder=2)
-    ex.plot(eskf3d['ax'][0], eskf3d['ay'][0], 'o', color='green', markersize=8, label='Início', zorder=4)
-    ex.plot(eskf3d['ax'][-1], eskf3d['ay'][-1], 's', color='black', markersize=8, label='Fim', zorder=4)
+# Janela 9: as duas variantes do EKF - rotação pelo CAN (volante) vs pelo giroscópio (IMU)
+fig9, ex = nova_janela('EKF: CAN vs giroscópio', (10, 9))
+if ekf_can is not None or ekf_giro is not None:
     if tem_gps:
         marcar_falhas(ex, gps_x, gps_y)
+    if ekf_can is not None:
+        ex.plot(ekf_can['ax'], ekf_can['ay'], color='magenta', linewidth=1.8,
+                label=f'EKF - rotação CAN/volante ({TOPICO_SAIDA_EKF_CAN})')
+        ex.plot(ekf_can['ax'][-1], ekf_can['ay'][-1], 's', color='magenta', markersize=8)
+    if ekf_giro is not None:
+        ex.plot(ekf_giro['ax'], ekf_giro['ay'], color='tab:green', linewidth=1.8,
+                label=f'EKF - rotação giroscópio ({TOPICO_SAIDA_EKF_GIRO})')
+        ex.plot(ekf_giro['ax'][-1], ekf_giro['ay'][-1], 's', color='tab:green', markersize=8)
     ex.set_xlabel('x - Este (m)')
     ex.set_ylabel('y - Norte (m)')
-    enquadrar_percurso(ex)
+    ex.set_aspect('equal', adjustable='datalim')
     ex.grid(True)
-    ex.legend(loc='upper center', bbox_to_anchor=(0.5, -0.07), ncol=2, fontsize=8)
+    ex.legend(loc='upper center', bbox_to_anchor=(0.5, -0.07), ncol=2, fontsize=9)
 else:
-    sem_dados(ex, f'É preciso o ESKF 3D e a posição do INSPVA ({TOPICO_INS})')
-ex.set_title('ESKF 3D vs INSPVA (base_link = centro do veículo)')
-fig4b.tight_layout()
+    sem_dados(ex, 'Sem EKF para comparar (é preciso odómetro + GNSS, e CAN e/ou giroscópio)')
+ex.set_title('Filtro de Kalman: rotação pelo CAN (volante) vs pelo giroscópio (base_link)')
+fig9.tight_layout()
 
-# Janela 5: atitude do ESKF 3D (roll/pitch/yaw) vs INSPVA - mostra que a inclinometria 3D funciona.
-if eskf3d is not None:
-    fig10, axs = plt.subplots(3, 1, figsize=(11, 8), sharex=True)
-    try:
-        fig10.canvas.manager.set_window_title('ESKF 3D: atitude vs INSPVA')
-    except AttributeError:
-        pass
-    fig10.canvas.mpl_connect('scroll_event', zoom_com_scroll)
-    t3 = eskf3d['t'] - t_base
-    att3 = np.degrees(eskf3d['att'])
-    # Convenção: no nosso corpo (x frente, y esquerda, z cima) o pitch ZYX é positivo com o nariz para BAIXO;
-    # a NovAtel usa pitch positivo com o nariz para CIMA -> troca-se o sinal para comparar no mesmo sentido.
-    att3[:, 1] = -att3[:, 1]
-    nomes_att = ['Roll (º)', 'Pitch (º)', 'Yaw / rumo (º)']
-    ins_tt = [tempos_att, tempos_att, tempos_yaw]
-    ins_vv = [np.degrees(ins_roll), np.degrees(ins_pitch), np.degrees(ins_yaw)]
-    for i, axa in enumerate(axs):
-        axa.plot(t3, att3[:, i], color='tab:purple', linewidth=1, label='ESKF 3D (nossa)')
-        if len(ins_tt[i]):
-            # interrompe a linha onde o INS não tem atitude válida (senão liga os extremos em linha reta)
-            t_q, v_q = com_quebras(np.asarray(ins_tt[i]) - t_base, ins_vv[i])
-            axa.plot(t_q, v_q, color='tab:gray', linewidth=1.2, linestyle='--', label='INSPVA (NovAtel)')
-        axa.set_ylabel(nomes_att[i])
-        axa.grid(True, alpha=0.4)
-        sombrear_falhas(axa)
-    axs[0].legend(loc='upper right', fontsize=8)
-    axs[-1].set_xlabel('Tempo desde o início da gravação (s)')
-    axs[0].set_title('Atitude estimada pelo ESKF 3D vs INSPVA (roll, pitch, yaw)')
+# Janela 10 (só se o ESKF com acelerómetro estiver ligado): as duas variantes do ESKF, CAN vs giroscópio
+if eskf_can is not None or eskf_giro is not None:
+    fig10, sx = nova_janela('ESKF 2D: CAN vs giroscópio', (10, 9))
+    if tem_gps:
+        marcar_falhas(sx, gps_x, gps_y)
+    if eskf_can is not None:
+        sx.plot(eskf_can['ax'], eskf_can['ay'], color='tab:orange', linewidth=1.8,
+                label=f'ESKF 2D - orientação CAN/volante ({TOPICO_SAIDA_ESKF_CAN})')
+        sx.plot(eskf_can['ax'][-1], eskf_can['ay'][-1], 's', color='tab:orange', markersize=8)
+    if eskf_giro is not None:
+        sx.plot(eskf_giro['ax'], eskf_giro['ay'], color='black', linewidth=1.8,
+                label=f'ESKF 2D - orientação giroscópio ({TOPICO_SAIDA_ESKF_GIRO})')
+        sx.plot(eskf_giro['ax'][-1], eskf_giro['ay'][-1], 's', color='black', markersize=8)
+    sx.set_xlabel('x - Este (m)')
+    sx.set_ylabel('y - Norte (m)')
+    sx.set_aspect('equal', adjustable='datalim')
+    sx.grid(True)
+    sx.legend(loc='upper center', bbox_to_anchor=(0.5, -0.07), ncol=2, fontsize=9)
+    sx.set_title('ESKF 2D (com acelerómetro): orientação do odómetro pelo CAN vs pelo giroscópio')
     fig10.tight_layout()
-
-# Janela 6: erro das 6 soluções ao longo do tempo, com o INSPVA (NovAtel, 50 Hz, no base_link) como referência.
-#   - INSPVA: o seu próprio erro é o σ horizontal que a NovAtel reporta no INSPVAX, √(σ_Este² + σ_Norte²). Cresce
-#     na cave (INS livre, só IMU) e volta a baixar quando o GNSS regressa.
-#   - outras 5: erro PESSIMISTA = distância ao INSPVA no mesmo instante + σ do INSPVAX nesse instante. Como a
-#     referência também erra, o erro verdadeiro está entre (distância − σ) e (distância + σ); usa-se o limite
-#     superior (pior caso: o erro do INSPVA a apontar para o lado contrário ao desvio da solução).
-seis = list(solucoes) if pva_x is not None else []     # as 5 soluções comparadas com o INSPVA (a 6.ª)
-if seis:
-    pva_sig = np.hypot(pva_sig_e, pva_sig_n)
-
-fig11, fx = nova_janela('Erro das 6 soluções face ao INSPVA', (12, 6.5))
-estat_erro = []        # (nome, dados, cor, RMS, mediana, máx) de cada solução -> tabela da janela 7
-if seis:
-    tp = tempos_pva
-    print('\nErro pessimista das 6 soluções (desvio ao INSPVA + σ do INSPVAX)')
-    for nome, dados, ts, xs, ys, cor, lw, ls in seis:
-        m = (tp >= ts[0]) & (tp <= ts[-1])
-        px, py = posicao_em(ts, xs, ys, tp[m])
-        err = np.hypot(px - pva_x[m], py - pva_y[m]) + pva_sig[m]      # desvio ao INSPVA + σ (pessimista)
-        rms = math.sqrt(np.mean(err ** 2))
-        fx.plot(*com_quebras(tp[m] - t_base, err), color=cor, linewidth=lw, linestyle=ls, label=f'{nome}  [{dados}]')
-        estat_erro.append((nome, dados, cor, rms, float(np.median(err)), float(err.max())))
-        print(f'   {nome:28s} RMS {rms:8.2f} m | mediana {np.median(err):8.2f} m | máx {err.max():8.2f} m')
-    rms = math.sqrt(np.mean(pva_sig ** 2))
-    fx.plot(*com_quebras(tp - t_base, pva_sig), color='black', linewidth=1.8, linestyle='--',
-            label='INSPVA (NovAtel)  [erro = σ horizontal do INSPVAX]')
-    estat_erro.append(('INSPVA (NovAtel)', 'referência; erro = σ do INSPVAX', 'black', rms,
-                       float(np.median(pva_sig)), float(pva_sig.max())))
-    print(f'   {"INSPVA (σ do INSPVAX)":28s} RMS {rms:8.2f} m | mediana {np.median(pva_sig):8.2f} m | '
-          f'máx {pva_sig.max():8.2f} m')
-    sombrear_falhas(fx, texto='Sem GNSS (INSPVA em INS livre)')
-    fx.set_xlabel('Tempo desde o início da gravação (s)')
-    fx.set_ylabel('Erro horizontal (m)')
-    fx.set_yscale('log')            # o dead reckoning chega aos km e esmagaria as soluções com GNSS
-    fx.set_ylim(0.05, None)
-    fx.grid(True, which='both', alpha=0.4)
-    fx.legend(loc='upper center', bbox_to_anchor=(0.5, -0.14), ncol=2, fontsize=7.5,
-              title='erro pessimista = distância ao INSPVA + σ do INSPVAX',
-              title_fontsize=8)
-else:
-    sem_dados(fx, f'Sem posição do INSPVA ({TOPICO_INS}) com σ do INSPVAX: não há referência para comparar')
-fx.set_title('Erro pessimista de cada solução: desvio ao INSPVA + σ do INSPVAX')
-fig11.tight_layout()
-
-
-def janela_tabela(titulo, tamanho):
-    """Janela só com uma tabela (sem eixos)."""
-    fig, ax = plt.subplots(figsize=tamanho)
-    try:
-        fig.canvas.manager.set_window_title(titulo)
-    except AttributeError:
-        pass
-    ax.axis('off')
-    return fig, ax
-
-
-def desenhar_tabela(ax, linhas, cores, colunas, larguras, col_negrito):
-    """Tabela com cabeçalho a cinzento, o nome de cada solução na sua cor e a coluna col_negrito a negrito."""
-    tab = ax.table(cellText=linhas, colLabels=colunas, colWidths=larguras, loc='center', cellLoc='center')
-    tab.auto_set_font_size(False)
-    tab.set_fontsize(10)
-    tab.scale(1, 1.9)
-    for (i, j), cel in tab.get_celld().items():
-        if i == 0:
-            cel.set_text_props(fontweight='bold')
-            cel.set_facecolor('#e6e6e6')
-        elif j == 0:
-            cel.set_text_props(color=cores[i - 1], fontweight='bold')
-        elif j == col_negrito:
-            cel.set_text_props(fontweight='bold')
-    return tab
-
-
-# Janela 7: tabela com o RMS, a mediana e o máximo do erro de cada solução ao longo de todo o percurso (os
-# valores do gráfico da janela 6: distância ao INSPVA + σ do INSPVAX, ou só o σ para o próprio INSPVA).
-fig13, rx = janela_tabela('Erro das 6 soluções: RMS, mediana e máximo', (11, 3.8))
-if estat_erro:
-    desenhar_tabela(rx, [[n, d, f'{r:.2f}', f'{md:.2f}', f'{mx:.2f}'] for n, d, _, r, md, mx in estat_erro],
-                    [c for _, _, c, *_ in estat_erro],
-                    ['Solução', 'Dados usados', 'RMS (m)', 'Mediana (m)', 'Máximo (m)'],
-                    [0.24, 0.34, 0.14, 0.14, 0.14], col_negrito=2)
-    rx.set_title(f'Erro horizontal pessimista de cada solução ao longo do percurso '
-                 f'({tempos_pva[0] - t_base:.0f} a {tempos_pva[-1] - t_base:.0f} s, inclui a cave)\n'
-                 'Erro = distância ao INSPVA no mesmo instante + σ horizontal do INSPVAX; para o INSPVA, só o σ. '
-                 'Tudo no base_link.', fontsize=10)
-else:
-    sem_dados(rx, f'Sem posição do INSPVA ({TOPICO_INS}) com σ do INSPVAX: não há referência para comparar')
-fig13.tight_layout()
-
-# Janela 8: tabela com o erro no PONTO FINAL. Compara-se tudo no mesmo instante, o último em que as 6 soluções
-# existem: a posição final de cada solução vs a posição do INSPVA nesse instante (onde o carro devia estar).
-# Erro pessimista = desvio ao INSPVA + σ do INSPVAX nesse instante. Para o INSPVA, o erro é só o σ.
-fig12, tx = janela_tabela('Erro no ponto final', (13.5, 3.8))
-if seis:
-    t_fim = min([tempos_pva[-1]] + [ts[-1] for _, _, ts, *_ in seis])
-    j_fim = int(np.searchsorted(tempos_pva, t_fim, side='right')) - 1
-    xf, yf = np.interp(t_fim, tempos_pva, pva_x), np.interp(t_fim, tempos_pva, pva_y)
-    sig_fim = math.hypot(pva_sig_e[j_fim], pva_sig_n[j_fim])     # σ horizontal do INSPVA no ponto final
-    linhas, cores = [], []
-    print(f'\nErro no ponto final (t = {t_fim - t_base:.1f} s; referência: INSPVA em E={xf:.1f} m, N={yf:.1f} m):')
-    for nome, dados, ts, xs, ys, cor, *_ in seis:
-        px, py = posicao_em(ts, xs, ys, t_fim)
-        de, dn = float(px[0] - xf), float(py[0] - yf)
-        d = math.hypot(de, dn)
-        linhas.append([nome, dados, f'{de:+.2f}', f'{dn:+.2f}', f'{d:.2f}', f'{sig_fim:.2f}', f'{d + sig_fim:.2f}'])
-        cores.append(cor)
-        print(f'   {nome:28s} ΔE {de:+9.2f} m | ΔN {dn:+9.2f} m | desvio {d:9.2f} m | '
-              f'erro pessimista {d + sig_fim:9.2f} m')
-    se, sn = pva_sig_e[j_fim], pva_sig_n[j_fim]
-    linhas.append(['INSPVA (NovAtel)', 'referência; erro = σ do INSPVAX', f'±{se:.2f}', f'±{sn:.2f}', '—',
-                   f'{sig_fim:.2f}', f'{sig_fim:.2f}'])
-    cores.append('black')
-    print(f'   {"INSPVA (σ do INSPVAX)":28s} σE {se:9.2f} m | σN {sn:9.2f} m | erro {math.hypot(se, sn):9.2f} m')
-    desenhar_tabela(tx, linhas, cores, ['Solução', 'Dados usados', 'ΔE (m)', 'ΔN (m)', 'Desvio ao INSPVA (m)',
-                                        'σ INSPVAX (m)', 'Erro pessimista (m)'],
-                    [0.19, 0.25, 0.08, 0.08, 0.15, 0.11, 0.14], col_negrito=6)
-    tx.set_title(f'Erro no ponto final (t = {t_fim - t_base:.1f} s desde o início da gravação)\n'
-                 f'Referência: posição do INSPVA nesse instante (E = {xf:.1f} m, N = {yf:.1f} m, no base_link). '
-                 f'Erro pessimista = desvio ao INSPVA + σ do INSPVAX; erro do INSPVA = σ do INSPVAX.',
-                 fontsize=10)
-else:
-    sem_dados(tx, f'Sem posição do INSPVA ({TOPICO_INS}) com σ do INSPVAX: não há referência para comparar')
-fig12.tight_layout()
 
 plt.show()

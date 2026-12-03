@@ -1,6 +1,6 @@
 """Leitura off-line de um bag MCAP do GNSS/INS, sem ROS (Linux, Windows ou macOS).
 
-    ./ler_bag.sh data/<pasta_do_bag>              (Linux: instala tudo sozinho)
+    outros/ler_bag.sh data/<pasta_do_bag>              (Linux: instala tudo sozinho)
 ou, à mão:
     pip install mcap mcap-ros2-support matplotlib
     python ler_bag.py data/<pasta_do_bag>
